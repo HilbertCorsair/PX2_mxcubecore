@@ -514,6 +514,20 @@ def center(
 
     omega_pos = math.radians(omega.direction * omega.get_value())
 
+    # With phiz parked at its reference position the sample ends up on the
+    # rotation axis, so any axis-to-beam offset stays on screen. Log it with
+    # the phiz value that would cancel it.
+    if phiz.__dict__.get("reference_position") is not None:
+        logging.getLogger("HWR").info(
+            "Centring: rotation axis at %.1f px, beam at %.1f px "
+            "(residual %.4f mm, %.1f px); phiz for zero residual: %.4f",
+            offset * pixelsPerMm_Ver,
+            beam_yc,
+            d_vertical[0, 0],
+            d_vertical[0, 0] * pixelsPerMm_Ver,
+            phiz.get_value() + phiz.direction * d_vertical[0, 0],
+        )
+
     centred_pos = SAVED_INITIAL_POSITIONS.copy()
     centred_pos.update(
         {

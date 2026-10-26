@@ -177,12 +177,6 @@ class CustomISPyBDataAdapter(ISPyBDataAdapter):
 
                     logging.getLogger("HWR").debug("ISPyB. proposal is = %s" % proposal.proposalId)
 
-                except Fault as e:
-                    logging.getLogger("ispyb_client").error("=======================PROPOSAL==============================")
-                    logging.getLogger("ispyb_client").exception(str(e))
-                    logging.getLogger("ispyb_client").error("=============================================================")
-                    proposal = {}
-
                 except Exception as e:
                     logging.getLogger("ispyb_client").error("=======================PROPOSAL==============================")
                     logging.getLogger("ispyb_client").exception(str(e))
@@ -732,7 +726,8 @@ class PX1ISPyBLims(ProposalTypeISPyBLims):
     def adapter(self) -> ISPyBDataAdapter:
         # Deferred-connection: the SOAP adapter (and its zeep WSDL handshake) is
         # built on first use rather than at app start, so users can launch MXCuBE
-        # without ISPyB being reachable.
+        # without ISPyB being reachable. A failed build raises and is not cached,
+        # so the next access retries.
         if self._adapter is None:
             self._adapter = self._build_data_adapter()
         return self._adapter
@@ -759,8 +754,8 @@ class PX1ISPyBLims(ProposalTypeISPyBLims):
             self.ws_password,
             self.beamline_name,
         )
-        if not adapter._shipping:
-            adapter.initialize_services()
+        if not adapter._shipping and not adapter.initialize_services():
+            raise ConnectionError(_CONNECTION_ERROR_MSG)
         return adapter
 
     def store_data_collection(self, mx_collection, bl_config=None):
@@ -837,10 +832,18 @@ class PX1ISPyBLims(ProposalTypeISPyBLims):
         if os.environ.get("NO_ISPYB"):
             return self._offline_login(login_id)
         self.user_name = login_id
-        proposal = self.adapter.get_proposal(login_id)
+        # Accept both "20231234" and "mx20231234"; ISPyB wants code and number apart.
+        _, number = self._get_proposal_code_and_number_by_proposal_name(login_id)
+        proposal = self.adapter.get_proposal(number)
+        if proposal["status"]["code"] != "ok":
+            raise RuntimeError(
+                "ISPyB lookup failed for proposal mx%s (see ispyb_client log)" % number
+            )
+        if not proposal["Proposal"]:
+            raise RuntimeError("Proposal mx%s not found in ISPyB" % number)
         todays_session = self.adapter.get_todays_session(proposal)
         self.session_manager = self._build_session_manager(
-            login_id, todays_session["session"]
+            number, todays_session["session"]
         )
         return self.session_manager
 

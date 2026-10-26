@@ -17,6 +17,7 @@ from mxcubecore import HardwareRepository as HWR
 from mxcubecore.HardwareObjects.Cats90 import (
     BASKET_SPINE,
     BASKET_UNIPUCK,
+    SAMPLES_UNIPUCK,
     Basket,
     Cats90,
     Pin,
@@ -53,6 +54,12 @@ class SOLEILCats(Cats90):
     default_basket_type = BASKET_UNIPUCK
     DETECT_PUCKS = True
     default_soak_lid = 2
+    # The room-temperature (hot) puck: the CATS addresses it as lid 100 and
+    # drives it with the *_HT trajectories. MXCuBE shows it as a 4th lid,
+    # i.e. pucks 10-12 (px2em cats.get_mounted_puck_and_sample uses the same
+    # mapping).
+    default_ht_lid = 100
+    ht_pseudo_lid = 4
 
     # Maps UI-facing command names (returned by get_cmd_info / passed to
     # send_command) to the framework command attribute set up from YAML.
@@ -149,6 +156,7 @@ class SOLEILCats(Cats90):
         self.do_detect_pucks = self.get_property("detect_pucks", SOLEILCats.DETECT_PUCKS)
         self.use_update_timer = False
         self.soak_lid = self.get_property("no_soak_lid", self.default_soak_lid)
+        self.ht_lid = int(self.get_property("ht_lid", self.default_ht_lid))
         self.cats_model = "CATS"
         self.basket_types = [None] * self.no_of_baskets
         self.basket_presence = [True] * self.no_of_baskets
@@ -264,6 +272,9 @@ class SOLEILCats(Cats90):
             "_cmdLoad",
             "_cmdUnload",
             "_cmdChainedLoad",
+            "_cmdLoadHT",
+            "_cmdUnloadHT",
+            "_cmdChainedLoadHT",
             "_cmdAbort",
             "_cmdScanSample",
             "_cmdPowerOn",
@@ -534,14 +545,30 @@ class SOLEILCats(Cats90):
         # sample exchange (`_cmdChainedLoad`, unmount-then-mount) when one is
         # already mounted. `has_loaded_sample()` delegates to the
         # diffractometer's `SampleIsLoaded` — the authority on what is on the
-        # gonio. The argin is identical for both commands; only the command
-        # object differs.
-        if self.has_loaded_sample():
-            command = self._cmdChainedLoad
+        # gonio. The argin is identical for all commands; only the command
+        # object differs. The RT puck (lid 100) uses the *_HT trajectories.
+        target_ht = self.is_ht_lid(lid)
+        mounted = self.has_loaded_sample()
+        if mounted and self.is_ht_lid(self._chnLidLoadedSample.get_value()) != (
+            target_ht
+        ):
+            # A getput between the dewar and the RT puck is not one CATS
+            # trajectory: put the mounted pin back first, then do a plain put.
+            logging.getLogger("HWR").info(
+                "SOLEILCats: switching between dewar and RT puck, unloading first"
+            )
+            self.unload()
+            mounted = False
+        if mounted:
+            command = self._cmdChainedLoadHT if target_ht else self._cmdChainedLoad
             operation = "chained load"
         else:
-            command = self._cmdLoad
+            command = self._cmdLoadHT if target_ht else self._cmdLoad
             operation = "load"
+        if target_ht:
+            operation += " HT"
+        if command is None:
+            raise Exception("SOLEILCats: %s command not configured in YAML" % operation)
         logging.getLogger("HWR").info(
             "SOLEILCats: %s puck=%d sample=%d argin=%s",
             operation,
@@ -597,6 +624,9 @@ class SOLEILCats(Cats90):
         # CATS DS `get` argin: [tool, newmode, xshift, yshift, zshift].
         argin = [str(int(tool)), "0", "0", "0", "0"]
         logging.getLogger("HWR").info("SOLEILCats: unload argin=%s", argin)
+        command = self._cmdUnloadHT if self.is_ht_lid(loaded_lid) else self._cmdUnload
+        if command is None:
+            raise Exception("SOLEILCats: HT unload command not configured in YAML")
         # Only send while the arm is idle; a running path would reject the
         # command, so do nothing.
         if self._is_device_moving():
@@ -604,7 +634,7 @@ class SOLEILCats(Cats90):
                 "SOLEILCats: device moving — skipping unload"
             )
             return
-        self._execute_server_task(self._cmdUnload, argin)
+        self._execute_server_task(command, argin)
         # Publish the transition to "no sample" so the web adapter clears the
         # loaded sample and dismisses the "Sample changer in operation"
         # dialog. Idempotent; also fires from the loaded-sample channel.
@@ -710,6 +740,33 @@ class SOLEILCats(Cats90):
         )
         return tool
 
+    def is_ht_lid(self, lid):
+        """True if ``lid`` (CATS numbering) is the room-temperature puck."""
+        try:
+            return int(lid) == self.ht_lid
+        except (TypeError, ValueError):
+            return False
+
+    def basketsample_to_lidsample(self, basket, num):
+        """MXCuBE basket/vial -> CATS lid/sample-in-lid.
+
+        Pucks 10-12 (the 4th, pseudo lid) are the RT puck, lid 100 on the CATS.
+        """
+        lid = (basket - 1) // self.baskets_per_lid + 1
+        sample = ((basket - 1) % self.baskets_per_lid) * SAMPLES_UNIPUCK + num
+        if lid == self.ht_pseudo_lid:
+            lid = self.ht_lid
+        return lid, sample
+
+    def lidsample_to_basketsample(self, lid, num):
+        """Inverse of :meth:`basketsample_to_lidsample`."""
+        lid = int(lid)
+        num = int(num)
+        if lid == self.ht_lid:
+            lid = self.ht_pseudo_lid
+        basket = (lid - 1) * self.baskets_per_lid + (num - 1) // SAMPLES_UNIPUCK + 1
+        return basket, (num - 1) % SAMPLES_UNIPUCK + 1
+
     def get_cassette_type(self, basketno):
         if self.is_isara():
             return 1
@@ -771,8 +828,7 @@ class SOLEILCats(Cats90):
         if sample is None:
             raise Exception("No sample selected")
         parts = str(sample).split(":")
-        lid = (int(parts[0]) - 1) // 3 + 1
-        puc_pos = ((int(parts[0]) - 1) % 3) * 10 + int(parts[1])
+        lid, puc_pos = self.basketsample_to_lidsample(int(parts[0]), int(parts[1]))
         argin = [str(lid), str(puc_pos), "0"]
         logging.getLogger().info("SOLEILCats: SetOnDiff %s", argin)
         self._execute_server_task(self._cmdSetOnDiff, argin)

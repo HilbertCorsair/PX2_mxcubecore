@@ -310,11 +310,17 @@ class PX2Diffractometer(AbstractDiffractometer):
             # kappa_phi on a non-minikappa goniometer). Their Exporter position
             # reads back as NaN, which get_value() maps to None (no reading);
             # exposing such a proxy would leave a broken, unreadable motor in
-            # the UI, so drop it.
-            try:
-                initial = proxy.get_value()
-            except Exception:
-                initial = None
+            # the UI, so drop it. A present axis can read NaN once while the
+            # MD2 is still publishing, so retry before giving up on it.
+            initial = None
+            for _attempt in range(3):
+                try:
+                    initial = proxy.get_value()
+                except Exception:
+                    initial = None
+                if initial is not None:
+                    break
+                gevent.sleep(0.2)
             if initial is None:
                 self.log.warning(
                     "PX2Diffractometer: motor '%s' (%s) is not readable on this "
