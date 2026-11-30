@@ -112,11 +112,7 @@ class XMLRPCServer(HardwareObject):
         msg = "XML-RPC server listening on: %s:%s" % (self.host, self.port)
         self.log.info(msg)
 
-        self.connect(
-            HWR.beamline.gphl_workflow,
-            "gphl_workflow_finished",
-            self._async_job_completed,
-        )
+        self._connect_gphl_workflow_finished()
 
         self._server.register_introspection_functions()
         self._server.register_function(self.start_queue)
@@ -441,7 +437,7 @@ class XMLRPCServer(HardwareObject):
     def save_twelve_snapshots_script(self, path):
         path = path[14:]  # NBNB: Temporary fix, to be addressed in calling code
         self.log.info("Taking 6 snapshots to be saved in  %s " % str(path))
-        HWR.beamline.diffractometer.run_script("Take6Snapshots, " + path)
+        HWR.beamline.diffractometer.run_custom_script("Take6Snapshots, " + path)
 
     def save_multiple_snapshots(self, path_list, show_scale=False):
         self.log.info("Taking snapshot %s " % str(path_list))
@@ -683,7 +679,24 @@ class XMLRPCServer(HardwareObject):
         gphl_model.init_from_task_data(sample_model, task_dict)
         child_id = HWR.beamline.queue_model.add_child_at_id(parent_node_id, gphl_model)
         self.gphl_workflow_status = "RUNNING"
+        self._connect_gphl_workflow_finished()
         return child_id
+
+    def _connect_gphl_workflow_finished(self):
+        gphl_workflow = HWR.beamline.gphl_workflow
+        try:
+            self.disconnect(
+                gphl_workflow,
+                "gphl_workflow_finished",
+                self._async_job_completed,
+            )
+        except KeyError:
+            pass
+        self.connect(
+            gphl_workflow,
+            "gphl_workflow_finished",
+            self._async_job_completed,
+        )
 
     def _async_job_completed(self, job_status):
         self.gphl_workflow_status = job_status

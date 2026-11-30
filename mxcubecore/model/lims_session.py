@@ -155,7 +155,7 @@ class Investigation(BaseModel):
     id: int
     title: str
     visitId: str
-    summary: Optional[str] = ""
+    summary: Optional[str] = None
     parameters: Dict[str, Any]
     instrument: Instrument
     investigationUsers: List[Any]
@@ -210,10 +210,12 @@ class LimsUser(BaseModel):
     Parameters:
         user_name: Identifier for the user, typically their login name.
         sessions: List of sessions the user is allowed to collect data from.
+        lims_token: Optional token for authentication with the LIMS, if required.
     """
 
     user_name: str = ""
     sessions: Optional[List[Session]] = []
+    lims_token: str | dict = ""
 
 
 class LimsSessionManager(BaseModel):
@@ -228,28 +230,6 @@ class LimsSessionManager(BaseModel):
     active_session: Optional[Session] = None
     sessions: Optional[List[Session]] = []
     users: Optional[Dict[str, LimsUser]] = {}
-
-
-class SampleSheet(BaseModel):
-    """Represents a description of a sample sheet as defined in user portals.
-
-    Parameters:
-        id: Unique identifier for the sample sheet.
-        name: Name of the sample sheet, often corresponding to the protein's name.
-        investigation: Investigation associated with the sample sheet.
-        modTime: Last modification time of the sample sheet.
-        parameters: Generic list of parameters, dependent on the user portal.
-        datasets: List of datasets collected for this sample.
-        meta: Pagination metadata.
-    """
-
-    id: int
-    name: str
-    investigation: Investigation
-    modTime: datetime
-    parameters: List[Parameter]
-    datasets: List[Any]
-    meta: Meta
 
 
 class Resource(BaseModel):
@@ -279,33 +259,6 @@ class Resource(BaseModel):
     createdAt: datetime
     updatedAt: datetime
     groupName: Optional[str] = None
-
-
-class SampleInformation(BaseModel):
-    """
-    Parameters metadata related to a sample, including a list of associated resources.
-
-    Parameters:
-        id (str): The unique identifier for the sample. The key "_id" is used
-            in JSON and mapped to "id" in the class.
-        investigationId (int): The unique identifier of the investigation this
-            sample is associated with.
-        sampleId (int): The unique identifier for the sample in ICAT. Most of the cases
-            this represents the protein itself
-        createdAt (datetime): The timestamp representing when the sample
-            information was created.
-        updatedAt (datetime): The timestamp representing when the sample
-            information was last updated.
-        resources (List[Resource]): A list of Resource objects associated
-            with this sample information.
-    """
-
-    id: str = Field(..., alias="_id")  # Use alias to map _id from JSON to id
-    investigationId: int
-    sampleId: int
-    createdAt: datetime
-    updatedAt: datetime
-    resources: List[Resource]  # List of associated resources
 
 
 class Download(BaseModel):

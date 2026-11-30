@@ -64,6 +64,10 @@ capillary - if present, a tube to reduce the scattering background.
 backlightswitch - move the backlight on the level of the on-axis viewer
 frontlightswitch - switch on/off the front light
 fluo_detector - if present, actuator to move a fluorescence detector close to the sample
+
+3. Goniometer head orientation - horizontal or vertical
+ horizontal - the sample holder is parallel to the ground
+ vertical - the sample holder is perpendicular to the ground
 """
 
 import abc
@@ -71,7 +75,7 @@ import json
 from enum import Enum, unique
 from typing import Dict, List, Optional, Tuple, Union
 from pathlib import Path
-from pydantic.v1 import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from mxcubecore.BaseHardwareObjects import HardwareObject, HardwareObjectState
 from mxcubecore import HardwareRepository as HWR
@@ -82,7 +86,7 @@ __license__ = "LGPLv3+"
 
 
 @unique
-class DiffractometerHead(Enum):
+class DiffractometerHead(str, Enum):
     """Enumeration diffractometer head types."""
 
     UNKNOWN = "Unknown"
@@ -114,14 +118,14 @@ class DiffractometerConstraint(Enum):
     STILL = "LockRotation"
 
 
-class HolderTypeEnum(Enum):
+class HolderTypeEnum(str, Enum):
     """Enumeration of chip holder geometry."""
 
-    KNOWN_GEOMETRY = "known_geometry"
-    FREE_GEOMETRY = "free_geometry"
+    KNOWN_GEOMETRY = "KNOWN_GEOMETRY"
+    FREE_GEOMETRY = "FREE_GEOMETRY"
 
 
-class ChipShapeEnum(Enum):
+class ChipShapeEnum(str, Enum):
     """Enumeration of chip holder shape."""
 
     RECTANGULAR = "RECTANGULAR"
@@ -143,12 +147,15 @@ class CalibrationData(BaseModel):
     bottom_left: Tuple[float, float, float] = Field(
         [0, 0, 0], description="Bottom left corner motor position"
     )
+    bottom_right: Tuple[float, float, float] = Field(
+        [0, 0, 0], description="Bottom right corner motor position"
+    )
 
 
 class SampleHolderSectionModel(BaseModel):
     """Generic sample holder."""
 
-    calibration_data: Optional[CalibrationData]
+    calibration_data: Optional[CalibrationData] = None
     section_offset: Tuple[int, int] = Field(
         [0, 0], description="Block offset in grid layout system coordinates x, y"
     )
@@ -218,6 +225,7 @@ class AbstractDiffractometer(HardwareObject):
         self.current_constraint = None
         self.timeout = 3  # default timeout 3 s
         self.chip_definition_file = ""
+        self.head_orientation = ""
 
     def init(self):
         """Initialise username property.
@@ -225,6 +233,7 @@ class AbstractDiffractometer(HardwareObject):
         """
         super().init()
         self.username = self.get_property("username") or self.username
+        self.head_orientation = self.get_property("head_orientation", "horizontal")
 
         # motors
         for role in self.config.motors:
@@ -433,7 +442,7 @@ class AbstractDiffractometer(HardwareObject):
                     self.log.exception(msg)
         return data
 
-    def set_head_configuration(self, str_data: str) -> None:
+    def set_chip_configuration(self, str_data: str) -> None:
         """Write the chip configuration in the chip configuration json file.
         Args:
             String containing the configuration.
@@ -455,9 +464,9 @@ class AbstractDiffractometer(HardwareObject):
         Args:
             The layout name.
         """
-        data = self.get_head_configuration().dict()
+        data = self.get_chip_configuration().model_dump()
         data["current"] = layout_name
-        self.set_head_configuration(json.dumps(data))
+        self.set_chip_configuration(json.dumps(data))
         return True
 
     # -------- Phases --------

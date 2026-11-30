@@ -155,12 +155,9 @@ class CollectEmulator(CollectMockup):
         # get resolution limit and detector distance
         detector_distance = data_collect_parameters.get("detector_distance", 0.0)
         if not detector_distance:
-            dd = data_collect_parameters.get("resolution")
-            # resolution may not be set - if so you should take the current value
-            if dd:
-                resolution = dd.get("upper")
-                if resolution:
-                    self.set_resolution(resolution)
+            resolution = data_collect_parameters.get("resolution")
+            if resolution:
+                self.set_resolution(resolution)
             detector_distance = HWR.beamline.detector.distance.get_value()
         # Add sweeps
         sweeps = []
@@ -236,10 +233,10 @@ class CollectEmulator(CollectMockup):
         data_collect_parameters = self.current_dc_parameters
 
         if not HWR.beamline.gphl_workflow:
-            raise ValueError("Emulator requires GΦL workflow installation")
+            raise ValueError("Emulator requires GPhL workflow installation")
         gphl_connection = HWR.beamline.gphl_connection
         if not gphl_connection:
-            raise ValueError("Emulator requires GΦL connection installation")
+            raise ValueError("Emulator requires GPhL connection installation")
 
         # Get program locations
         simcal_executive = gphl_connection.get_executable("simcal")
@@ -312,8 +309,13 @@ class CollectEmulator(CollectMockup):
                 resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
             )
 
+        diffr = HWR.beamline.diffractometer
         try:
             self.emit("collectStarted", (None, 1))
+
+            diffr.set_phase(diffr.get_phase_enum.COLLECT)
+            diffr.update_state(diffr.STATES.BUSY)
+
             running_process = subprocess.Popen(
                 command_list, stdout=fp1, stderr=fp2, env=envs, preexec_fn=set_ulimit
             )
@@ -326,9 +328,10 @@ class CollectEmulator(CollectMockup):
             # NBNB TODO put in time-out, somehow
             return_code = running_process.wait()
         except Exception:
-            self.log.error("Error in GΦL collection emulation")
+            self.log.error("Error in GPhL collection emulation")
             raise
         finally:
+            diffr.update_state(diffr.STATES.READY)
             fp1.close()
         process = gphl_connection.collect_emulator_process
         gphl_connection.collect_emulator_process = None

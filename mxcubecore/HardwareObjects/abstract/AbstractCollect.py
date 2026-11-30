@@ -27,6 +27,7 @@ import collections
 import errno
 import logging
 import os
+import socket
 import time
 
 import gevent
@@ -97,6 +98,9 @@ class AbstractCollect(HardwareObject, object):
         self.run_offline_processing = None
         self.run_online_processing = None
         self.ready_event = None
+        # Added rhfogh 20260824, to fix breakage in recent mxcubeweb changes
+        # TODO handling of defaults (and this in particular) to be raised as an issue
+        self.number_of_snapshots = 4
 
     def init(self):
         self.ready_event = gevent.event.Event()
@@ -206,12 +210,11 @@ class AbstractCollect(HardwareObject, object):
             ):
                 # No centring point defined
                 # create point based on the current position
-                current_diffractometer_position = (
-                    HWR.beamline.diffractometer.get_positions()
-                )
+                current_positions = HWR.beamline.sample_view.get_positions()
+
                 for motor in self.current_dc_parameters["motors"].keys():
-                    self.current_dc_parameters["motors"][motor] = (
-                        current_diffractometer_position.get(motor)
+                    self.current_dc_parameters["motors"][motor] = current_positions.get(
+                        motor
                     )
 
             # ----------------------------------------------------------------
@@ -225,33 +228,25 @@ class AbstractCollect(HardwareObject, object):
             # ----------------------------------------------------------------
             # Set data collection parameters
 
-            if "transmission" in self.current_dc_parameters:
-                log.info(
-                    "Collection: Setting transmission to %.2f",
-                    self.current_dc_parameters["transmission"],
-                )
-                self.set_transmission(self.current_dc_parameters["transmission"])
-
+            transmission = self.current_dc_parameters.get("transmission")
             wavelength = self.current_dc_parameters.get("wavelength")
             energy = self.current_dc_parameters.get("energy")
             detector_distance = self.current_dc_parameters.get("detector_distance")
-            try:
-                resolution = self.current_dc_parameters.get("resolution").get("upper")
-            except AttributeError:
-                resolution = None
+            resolution = self.current_dc_parameters.get("resolution")
+
+            if transmission:
+                log.info(
+                    "Collection: Setting transmission to %.2f",
+                    transmission,
+                )
+                self.set_transmission(transmission)
 
             if wavelength:
                 # Wavelength (not having a default) overrides energy
-                log.info(
-                    "Collection: Setting wavelength to %.4f",
-                    self.current_dc_parameters["wavelength"],
-                )
+                log.info("Collection: Setting wavelength to %.4f", wavelength)
                 energy = HWR.beamline.energy.calculate_energy(wavelength)
             elif energy:
-                log.info(
-                    "Collection: Setting energy to %.4f",
-                    self.current_dc_parameters["energy"],
-                )
+                log.info("Collection: Setting energy to %.4f", energy)
                 wavelength = HWR.beamline.energy.calculate_wavelength(energy)
             if energy:
                 self.set_energy(energy)
@@ -267,10 +262,7 @@ class AbstractCollect(HardwareObject, object):
                 )
                 self.set_resolution(resolution)
             elif resolution:
-                log.info(
-                    "Collection: Setting resolution to %.2f",
-                    resolution,
-                )
+                log.info("Collection: Setting resolution to %.2f", resolution)
                 self.set_resolution(resolution)
 
             # ----------------------------------------------------------------
@@ -361,8 +353,7 @@ class AbstractCollect(HardwareObject, object):
                 self.store_image_in_lims_by_frame_num(last_frame)
             if (
                 self.current_dc_parameters["experiment_type"] in ("OSC", "Helical")
-                and self.current_dc_parameters["oscillation_sequence"][0]["overlap"]
-                == 0
+                and self.current_dc_parameters["oscillation_sequence"][0]["offset"] == 0
                 and last_frame > 19
             ):
                 self.trigger_auto_processing("after", 0)
@@ -744,7 +735,7 @@ class AbstractCollect(HardwareObject, object):
 
         self.current_dc_parameters["blSampleId"] = sample_id
 
-        if HWR.beamline.diffractometer.in_plate_mode():
+        if HWR.beamline.diffractometer.in_plate_mode:
             # TODO store plate location in lims
             pass
         elif HWR.beamline.sample_changer:
@@ -781,7 +772,7 @@ class AbstractCollect(HardwareObject, object):
                     positions_str += " %s=%f" % (motor, position)
                 else:
                     positions_str += " %s=%f" % (motor.getMotorMnemonic(), position)
-        self.current_dc_parameters["actualCenteringPosition"] = positions_str
+        self.current_dc_parameters["actualCentringPosition"] = positions_str
         self.move_motors(self.current_dc_parameters["motors"])
 
     @abc.abstractmethod
@@ -791,22 +782,25 @@ class AbstractCollect(HardwareObject, object):
 
     def take_crystal_snapshots(self) -> None:
         """Take crystal snapshots of the currently loaded sample."""
-        number_of_snapshots = self.current_dc_parameters["take_snapshots"]
+        self.number_of_snapshots = self.current_dc_parameters["take_snapshots"]
         if self.current_dc_parameters["experiment_type"] == "Mesh":
-            number_of_snapshots = 1
+            self.number_of_snapshots = 1
 
         snapshot_directory = self.current_dc_parameters["fileinfo"]["archive_directory"]
-        if number_of_snapshots > 0 or self.current_dc_parameters.get("take_video"):
+        if self.number_of_snapshots > 0 or self.current_dc_parameters.get("take_video"):
             if not os.path.exists(snapshot_directory):
                 try:
                     self.create_directories(snapshot_directory)
                 except BaseException:
                     self.log.exception("Collection: Error creating snapshot directory")
-        if number_of_snapshots > 0 and not self.current_dc_parameters["in_interleave"]:
+        if (
+            self.number_of_snapshots > 0
+            and not self.current_dc_parameters["in_interleave"]
+        ):
             logging.getLogger("user_level_log").info(
-                "Collection: Taking %d sample snapshot(s)" % number_of_snapshots
+                "Collection: Taking %d sample snapshot(s)" % self.number_of_snapshots
             )
-            for snapshot_index in range(number_of_snapshots):
+            for snapshot_index in range(self.number_of_snapshots):
                 snapshot_filename = os.path.join(
                     snapshot_directory,
                     "%s_%s_%s.snapshot.jpeg"
@@ -820,11 +814,11 @@ class AbstractCollect(HardwareObject, object):
                     "xtalSnapshotFullPath%i" % (snapshot_index + 1)
                 ] = snapshot_filename
                 self._take_crystal_snapshot(snapshot_filename)
-                if number_of_snapshots > 1:
-                    HWR.beamline.diffractometer.move_omega_relative(90)
+                if self.number_of_snapshots > 1:
+                    HWR.beamline.diffractometer.omega.set_value_relative(90)
 
         if (
-            not HWR.beamline.diffractometer.in_plate_mode()
+            not HWR.beamline.diffractometer.in_plate_mode
             and self.current_dc_parameters.get("take_video")
         ):
             # Add checkbox to allow enable/disable creation of gif
@@ -922,3 +916,38 @@ class AbstractCollect(HardwareObject, object):
         # self.mesh_total_nb_frames = total_nb_frames
         # self.mesh_range = mesh_range_param
         # self.mesh_center = mesh_center_param
+
+    def adxv_notify(self, image_filename: str, image_num: int = 1):
+        """
+        Notify ADXV of new image
+
+        Args:
+           image_filename: full path to image file
+           image_num: image number within image file to open (if it contains
+                      multiple images i.e HDF5)
+        """
+        self.log.info("ADXV notify '%s'", image_filename)
+        adxv_host = self.get_property("adxv_host", "localhost")
+        adxv_port = int(self.get_property("adxv_port", "8100"))
+        message = f"load_image {image_filename}\n slab {image_num}\n"
+
+        try:
+            with socket.create_connection((adxv_host, adxv_port)) as sock:
+                sock.sendall(message.encode("utf-8"))
+        except socket.timeout:
+            self.log.warning(
+                "ADXV: Timeout while connecting/sending for image '%s'", image_filename
+            )
+        except OSError:
+            self.log.exception("ADXV: Failed to load image '%s'", image_filename)
+
+    def display_image(self, image_filename: str, image_num: int = 1):
+        """
+        Site specific call to a diffraction viewer, defaults to adxv notify
+
+        Args:
+           image_filename: full path to image file
+           image_num: image number within image file to open (if it contains
+                      multiple images i.e HDF5)
+        """
+        self.adxv_notify(image_filename=image_filename, image_num=image_num)

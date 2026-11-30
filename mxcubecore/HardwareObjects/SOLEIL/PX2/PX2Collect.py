@@ -56,7 +56,7 @@ class PX2Collect(AbstractCollect, HardwareObject):
         "nested_helical_acquisition",
         "tomography",
         "film",
-        "optical_centering",
+        "optical_centring",
     ]
 
     # experiment_types = ['OSC',
@@ -162,7 +162,6 @@ class PX2Collect(AbstractCollect, HardwareObject):
         exposure_time = osc_seq["exposure_time"]
         in_queue = parameters["in_queue"] != False
 
-        overlap = osc_seq["overlap"]
         angle_per_frame = osc_seq["range"]
         scan_start_angle = osc_seq["start"]
         number_of_images = osc_seq["number_of_images"]
@@ -217,14 +216,14 @@ class PX2Collect(AbstractCollect, HardwareObject):
                 wedge_size = osc_seq.get("wedge_size") or self.get_property(
                     "reference_wedge_size", 1
                 )
-                overlap = osc_seq["overlap"]
+                offset = osc_seq["offset"]
                 scan_start_angles = []
                 scan_exposure_time = exposure_time * wedge_size
                 scan_range = angle_per_frame * wedge_size
 
                 for k in range(number_of_wedges):
                     scan_start_angles.append(
-                        scan_start_angle + k * -overlap + k * scan_range
+                        scan_start_angle + k * offset + k * scan_range
                     )
 
                 experiment = reference_images(

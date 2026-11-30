@@ -43,6 +43,20 @@ __credits__ = ["MXCuBE collaboration"]
 StoreEvent = Literal["CREATE", "UPDATE", "END"]
 
 
+class LimsMetadataGatherError(Exception):
+    """Raised when assembling the metadata for finalize_data_collection fails."""
+
+
+class LimsMetadataWriteError(Exception):
+    """Raised when writing finalize_data_collection metadata to the local
+    file system fails."""
+
+
+class LimsMetadataUploadError(Exception):
+    """Raised when uploading finalize_data_collection metadata to a remote
+    LIMS backend (ICAT or ISPyB) fails."""
+
+
 class AbstractLims(HardwareObject, abc.ABC):
     """Interface for LIMS integration"""
 
@@ -300,7 +314,7 @@ class AbstractLims(HardwareObject, abc.ABC):
             "oscillation_sequence":[{}
                 "start": float,
                 "range": float,
-                "overlap": float,
+                "offset": float,
                 "number_of_images": float,
                 "start_image_number": float
                 "exposure_time", float,
@@ -341,8 +355,8 @@ class AbstractLims(HardwareObject, abc.ABC):
             "xtalSnapshotFullPath2": str,
             "xtalSnapshotFullPath3": str,
             "xtalSnapshotFullPath4": str,
-            "centeringMethod": str,
-            "actualCenteringPosition" str
+            "centringMethod": str,
+            "actualCentringPosition" str
             "group_id: int,
             "detector_id": int,
             "screening_sub_wedge_id": int,
@@ -501,23 +515,45 @@ class AbstractLims(HardwareObject, abc.ABC):
         return list(shared_sessions.values())
 
     def remove_user(self, user_name: str):
-        if user_name in self.session_manager.users:
-            del self.session_manager.users[user_name]
-            self.log.debug("User %s has been removed" % user_name)
+        user_found = ""
+
+        for key, _ in self.session_manager.users.items():
+            if user_name == key.split("/")[0]:
+                user_found = key
+                break
+
+        if user_found:
+            active_session = self.session_manager.active_session
+            user = self.session_manager.users[key]
+            if active_session and any(
+                session.session_id == active_session.session_id
+                for session in user.sessions
+            ):
+                self.log.debug(
+                    "User %s was not removed because session %s is active"
+                    % (key, active_session.session_id)
+                )
+                return
+
+            del self.session_manager.users[key]
+            self.log.debug("User %s has been removed" % key)
             self.__set_sessions(self.get_shared_sessions())
 
-    def add_user_and_shared_sessions(self, user_name: str, sessions: List[Session]):
+            if len(self.session_manager.users) == 0:
+                self.session_manager = LimsSessionManager()
+
+    def add_user_and_shared_sessions(self, icat_session, sessions: List[Session]):
         """
         Stores the username and the shared sessions in the session manager object.
         The shared sessions represent the intersection of all sessions
         for each user currently connected.
         """
-        self.session_manager.users[user_name] = LimsUser(
-            user_name=user_name, sessions=sessions
+        self.session_manager.users[icat_session.name] = LimsUser(
+            user_name=icat_session.name, sessions=sessions
         )
         self.log.debug(
             "User added to session manager, user_name=%s sessions=%s"
-            % (user_name, len(sessions))
+            % (icat_session.name, len(sessions))
         )
 
         self.__set_sessions(self.get_shared_sessions())

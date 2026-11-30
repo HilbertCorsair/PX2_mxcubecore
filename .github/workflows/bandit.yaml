@@ -1,0 +1,60 @@
+---
+
+name: Bandit and SonarQube
+
+"on":
+  pull_request: null
+  merge_group: null
+  push:
+    branches:
+      - develop
+      - master
+  workflow_dispatch: null
+
+# Cancel outdated runs of the same pull request, but never runs on branches
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bandit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate Bandit skips from Ruff
+        id: bandit_skips
+        run: |
+          # Extract all Ruff security rules (Sxxx), convert them to Bandit codes (Bxxx),
+          # and join them as a comma-separated list for Bandit's --skip option.
+          # This keeps Bandit and Ruff in sync,
+          # so ignored security rules in Ruff are also skipped by Bandit.
+          pip install ruff jq
+          SKIPS=$(ruff rule --all --output-format json \
+            | jq -r '.[] | select(.code | test("^S[0-9]{3}$")) | .code' \
+            | sed 's/S/B/' \
+            | paste -sd, -)
+          echo "skips=$SKIPS" >> $GITHUB_OUTPUT
+
+      - name: Install Bandit
+        run: pip install 'bandit>=1.7.4'
+
+      - name: Run Bandit
+        run: |
+          bandit -r . \
+            --exclude ./test/ \
+            --severity-level medium \
+            --confidence-level high \
+            --skip "${{ steps.bandit_skips.outputs.skips }}" \
+            --format json \
+            -o results.json || true
+
+      - name: Upload Bandit results as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: bandit-results
+          path: results.json

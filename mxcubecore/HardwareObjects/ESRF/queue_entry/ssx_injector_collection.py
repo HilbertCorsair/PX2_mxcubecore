@@ -2,6 +2,7 @@ import logging
 
 import gevent
 from pydantic import (
+    ConfigDict,
     Field,
 )
 
@@ -22,9 +23,10 @@ class InjectorUserCollectionParameters(BaseUserCollectionParameters):
     num_images: int = Field(1000, gt=0, lt=10000000)
     take_pedestal: bool = Field(True)
 
-    class Config:
-        extra: "ignore"
-        use_enum_values: True
+    # Note: `use_enum_values` was previously written as an annotation
+    # (`use_enum_values: True`) and therefore never applied; kept disabled
+    # here to preserve the existing behaviour.
+    model_config = ConfigDict(extra="ignore")
 
 
 class InjectorColletionTaskParameters(SsxBaseQueueTaskParameters):
@@ -56,15 +58,17 @@ class SsxInjectorCollectionQueueEntry(SsxBaseQueueEntry):
         exp_time = self._data_model._task_data.user_collection_parameters.exp_time
         fname_prefix = self._data_model._task_data.path_parameters.prefix
         num_images = self._data_model._task_data.user_collection_parameters.num_images
-        sub_sampling = (
-            self._data_model._task_data.user_collection_parameters.sub_sampling
-        )
         reject_empty_frames = (
             self._data_model._task_data.user_collection_parameters.reject_empty_frames
         )
-        data_root_path = self.get_data_path()
 
-        HWR.beamline.diffractometer.set_phase("DataCollection")
+        self._data_model._task_data.lims_parameters.experiment_type = (
+            "ssx_injector_collection"
+        )
+
+        data_root_path = self.get_data_path()
+        diffr = HWR.beamline.diffractometer
+        diffr.set_phase(diffr.get_phase_enum.COLLECT)
 
         self.take_pedestal()
 
@@ -79,17 +83,17 @@ class SsxInjectorCollectionQueueEntry(SsxBaseQueueEntry):
         self.start_processing("INJECTOR")
 
         if HWR.beamline.control.safshut_oh2.state.name != "OPEN":
-            logging.getLogger("user_level_log").info(f"Opening OH2 safety shutter")
+            logging.getLogger("user_level_log").info("Opening OH2 safety shutter")
             HWR.beamline.control.safshut_oh2.open()
 
-        HWR.beamline.diffractometer.wait_ready()
+        diffr.wait_status_ready()
         HWR.beamline.detector.wait_ready()
 
-        logging.getLogger("user_level_log").info(f"Acquiring ...")
+        logging.getLogger("user_level_log").info("Acquiring ...")
         HWR.beamline.detector.start_acquisition()
 
         try:
-            HWR.beamline.diffractometer.start_still_ssx_scan(num_images)
+            diffr.start_still_ssx_scan(num_images)
         except:
             err_msg = "Diffractometer scan failed ..."
             logging.getLogger("user_level_log").exception(err_msg)
@@ -101,7 +105,7 @@ class SsxInjectorCollectionQueueEntry(SsxBaseQueueEntry):
         logging.getLogger("user_level_log").info("Waiting for scan to finish ...")
 
         try:
-            HWR.beamline.diffractometer.wait_ready()
+            diffr.wait_status_ready()
             logging.getLogger("user_level_log").info("Scan finished ...")
         finally:
             self.__scanning = False
@@ -119,8 +123,8 @@ class SsxInjectorCollectionQueueEntry(SsxBaseQueueEntry):
     def stop(self):
         if self.__scanning:
             logging.getLogger("user_level_log").info("Stopping diffractometer ...")
-            HWR.beamline.diffractometer.abort_cmd()
+            HWR.beamline.diffractometer.abort()
             gevent.sleep(5)
-            HWR.beamline.diffractometer.wait_ready()
+            HWR.beamline.diffractometer.wait_status_ready()
 
         super().stop()

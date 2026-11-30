@@ -1,0 +1,2821 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mxcube/mxcubecore/blob/develop/mxcubecore/queuelib/queue.schema.json",
+  "title": "MXCuBE queue client format",
+  "formatVersion": "0.0.1",
+  "description": "The whole queue: a dict keyed by sample ID, each value a SampleNode, plus the synthetic 'sample_order' and 'format_version' keys sharing that same top-level namespace. See JSON_FORMAT.md's 'Known issues' #2 for why this differs from the shape returned by node_to_dict() for a specific node.",
+  "type": "object",
+  "properties": {
+    "sample_order": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Sample IDs in queue order. Absent (not empty) when the queue has zero samples."
+    },
+    "format_version": {
+      "const": "0.0.1",
+      "description": "Always present, even for an empty queue."
+    }
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/SampleNode"
+  },
+  "$defs": {
+    "CharacterisationNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/CharacterisationParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "CharacterisationNodeModel",
+      "type": "object"
+    },
+    "CharacterisationParameters": {
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "first_image": {
+          "default": 0,
+          "description": "First image number",
+          "title": "First Image",
+          "type": "integer"
+        },
+        "num_images": {
+          "default": 0,
+          "description": "Total number of images",
+          "title": "Num Images",
+          "type": "integer"
+        },
+        "osc_start": {
+          "default": 0,
+          "description": "Starting oscillation angle",
+          "title": "Osc Start",
+          "type": "number"
+        },
+        "osc_range": {
+          "default": 0,
+          "description": "Oscillation range per image",
+          "title": "Osc Range",
+          "type": "number"
+        },
+        "osc_total_range": {
+          "default": 0,
+          "title": "Osc Total Range",
+          "type": "number"
+        },
+        "offset": {
+          "default": 0,
+          "title": "Offset",
+          "type": "number"
+        },
+        "kappa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa"
+        },
+        "kappa_phi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa Phi"
+        },
+        "exp_time": {
+          "default": 0,
+          "description": "Exposure time in seconds",
+          "title": "Exp Time",
+          "type": "number"
+        },
+        "num_lines": {
+          "default": 1,
+          "title": "Num Lines",
+          "type": "integer"
+        },
+        "energy": {
+          "default": 0,
+          "description": "Energy in keV",
+          "title": "Energy",
+          "type": "number"
+        },
+        "resolution": {
+          "default": 0,
+          "description": "Resolution in Angstrom",
+          "title": "Resolution",
+          "type": "number"
+        },
+        "detector_distance": {
+          "default": 0,
+          "title": "Detector Distance",
+          "type": "number"
+        },
+        "transmission": {
+          "default": 100,
+          "title": "Transmission",
+          "type": "number"
+        },
+        "shutterless": {
+          "default": true,
+          "title": "Shutterless",
+          "type": "boolean"
+        },
+        "take_snapshots": {
+          "default": 0,
+          "title": "Take Snapshots",
+          "type": "integer"
+        },
+        "detector_binning_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detector Binning Mode"
+        },
+        "detector_roi_mode": {
+          "default": 0,
+          "title": "Detector Roi Mode",
+          "type": "integer"
+        },
+        "mesh_range": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Mesh Range",
+          "type": "object"
+        },
+        "num_triggers": {
+          "default": 0,
+          "title": "Num Triggers",
+          "type": "integer"
+        },
+        "num_images_per_trigger": {
+          "default": 0,
+          "title": "Num Images Per Trigger",
+          "type": "integer"
+        },
+        "cell_counting": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Counting"
+        },
+        "mesh_center": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mesh Center"
+        },
+        "cell_spacing": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Spacing"
+        },
+        "sub_wedge_size": {
+          "default": 10,
+          "title": "Sub Wedge Size",
+          "type": "integer"
+        },
+        "disable_processing": {
+          "default": false,
+          "title": "Disable Processing",
+          "type": "boolean"
+        },
+        "inverse_beam": {
+          "default": false,
+          "title": "Inverse Beam",
+          "type": "boolean"
+        },
+        "space_group": {
+          "default": "",
+          "title": "Space Group",
+          "type": "string"
+        },
+        "cellA": {
+          "default": 0,
+          "title": "Cella",
+          "type": "number"
+        },
+        "cellB": {
+          "default": 0,
+          "title": "Cellb",
+          "type": "number"
+        },
+        "cellC": {
+          "default": 0,
+          "title": "Cellc",
+          "type": "number"
+        },
+        "cellAlpha": {
+          "default": 0,
+          "title": "Cellalpha",
+          "type": "number"
+        },
+        "cellBeta": {
+          "default": 0,
+          "title": "Cellbeta",
+          "type": "number"
+        },
+        "cellGamma": {
+          "default": 0,
+          "title": "Cellgamma",
+          "type": "number"
+        },
+        "helical": {
+          "default": false,
+          "title": "Helical",
+          "type": "boolean"
+        },
+        "mesh": {
+          "default": false,
+          "title": "Mesh",
+          "type": "boolean"
+        },
+        "taskIndexList": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindexlist"
+        },
+        "wedges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DataCollectionNodeModel"
+          },
+          "title": "Wedges",
+          "type": "array"
+        },
+        "swNumImages": {
+          "default": 0,
+          "title": "Swnumimages",
+          "type": "integer"
+        },
+        "experiment_type": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "",
+          "title": "Experiment Type"
+        },
+        "use_aimed_resolution": {
+          "default": 0,
+          "title": "Use Aimed Resolution",
+          "type": "number"
+        },
+        "use_aimed_multiplicity": {
+          "default": 0,
+          "title": "Use Aimed Multiplicity",
+          "type": "number"
+        },
+        "aimed_multiplicity": {
+          "default": 0,
+          "title": "Aimed Multiplicity",
+          "type": "number"
+        },
+        "aimed_i_sigma": {
+          "default": 0,
+          "title": "Aimed I Sigma",
+          "type": "number"
+        },
+        "aimed_completness": {
+          "default": 0,
+          "title": "Aimed Completness",
+          "type": "number"
+        },
+        "strategy_complexity": {
+          "default": "",
+          "title": "Strategy Complexity",
+          "type": "string"
+        },
+        "strategy_program": {
+          "default": "",
+          "title": "Strategy Program",
+          "type": "string"
+        },
+        "induce_burn": {
+          "default": false,
+          "title": "Induce Burn",
+          "type": "boolean"
+        },
+        "use_permitted_rotation": {
+          "default": false,
+          "title": "Use Permitted Rotation",
+          "type": "boolean"
+        },
+        "permitted_phi_start": {
+          "default": 0,
+          "title": "Permitted Phi Start",
+          "type": "number"
+        },
+        "permitted_phi_end": {
+          "default": 0,
+          "title": "Permitted Phi End",
+          "type": "number"
+        },
+        "low_res_pass_strat": {
+          "default": false,
+          "title": "Low Res Pass Strat",
+          "type": "boolean"
+        },
+        "max_crystal_vdim": {
+          "default": 0,
+          "title": "Max Crystal Vdim",
+          "type": "number"
+        },
+        "min_crystal_vdim": {
+          "default": 0,
+          "title": "Min Crystal Vdim",
+          "type": "number"
+        },
+        "max_crystal_vphi": {
+          "default": 0,
+          "title": "Max Crystal Vphi",
+          "type": "number"
+        },
+        "min_crystal_vphi": {
+          "default": 0,
+          "title": "Min Crystal Vphi",
+          "type": "number"
+        },
+        "use_min_dose": {
+          "default": 0,
+          "title": "Use Min Dose",
+          "type": "number"
+        },
+        "use_min_time": {
+          "default": 0,
+          "title": "Use Min Time",
+          "type": "number"
+        },
+        "min_dose": {
+          "default": 0,
+          "title": "Min Dose",
+          "type": "number"
+        },
+        "min_time": {
+          "default": 0,
+          "title": "Min Time",
+          "type": "number"
+        },
+        "account_rad_damage": {
+          "default": false,
+          "title": "Account Rad Damage",
+          "type": "boolean"
+        },
+        "auto_res": {
+          "default": false,
+          "title": "Auto Res",
+          "type": "boolean"
+        },
+        "opt_sad": {
+          "default": false,
+          "title": "Opt Sad",
+          "type": "boolean"
+        },
+        "sad_res": {
+          "default": 0,
+          "title": "Sad Res",
+          "type": "number"
+        },
+        "determine_rad_params": {
+          "default": false,
+          "title": "Determine Rad Params",
+          "type": "boolean"
+        },
+        "burn_osc_start": {
+          "default": 0,
+          "title": "Burn Osc Start",
+          "type": "number"
+        },
+        "burn_osc_interval": {
+          "default": 0,
+          "title": "Burn Osc Interval",
+          "type": "number"
+        },
+        "rad_suscept": {
+          "default": 0,
+          "title": "Rad Suscept",
+          "type": "number"
+        },
+        "beta": {
+          "default": 0,
+          "title": "Beta",
+          "type": "number"
+        },
+        "gamma": {
+          "default": 0,
+          "title": "Gamma",
+          "type": "number"
+        }
+      },
+      "title": "CharacterisationParameters",
+      "type": "object"
+    },
+    "DataCollectionNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/DataCollectionParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "DataCollectionNodeModel",
+      "type": "object"
+    },
+    "DataCollectionParameters": {
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "first_image": {
+          "default": 0,
+          "description": "First image number",
+          "title": "First Image",
+          "type": "integer"
+        },
+        "num_images": {
+          "default": 0,
+          "description": "Total number of images",
+          "title": "Num Images",
+          "type": "integer"
+        },
+        "osc_start": {
+          "default": 0,
+          "description": "Starting oscillation angle",
+          "title": "Osc Start",
+          "type": "number"
+        },
+        "osc_range": {
+          "default": 0,
+          "description": "Oscillation range per image",
+          "title": "Osc Range",
+          "type": "number"
+        },
+        "osc_total_range": {
+          "default": 0,
+          "title": "Osc Total Range",
+          "type": "number"
+        },
+        "offset": {
+          "default": 0,
+          "title": "Offset",
+          "type": "number"
+        },
+        "kappa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa"
+        },
+        "kappa_phi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa Phi"
+        },
+        "exp_time": {
+          "default": 0,
+          "description": "Exposure time in seconds",
+          "title": "Exp Time",
+          "type": "number"
+        },
+        "num_lines": {
+          "default": 1,
+          "title": "Num Lines",
+          "type": "integer"
+        },
+        "energy": {
+          "default": 0,
+          "description": "Energy in keV",
+          "title": "Energy",
+          "type": "number"
+        },
+        "resolution": {
+          "default": 0,
+          "description": "Resolution in Angstrom",
+          "title": "Resolution",
+          "type": "number"
+        },
+        "detector_distance": {
+          "default": 0,
+          "title": "Detector Distance",
+          "type": "number"
+        },
+        "transmission": {
+          "default": 100,
+          "title": "Transmission",
+          "type": "number"
+        },
+        "shutterless": {
+          "default": true,
+          "title": "Shutterless",
+          "type": "boolean"
+        },
+        "take_snapshots": {
+          "default": 0,
+          "title": "Take Snapshots",
+          "type": "integer"
+        },
+        "detector_binning_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detector Binning Mode"
+        },
+        "detector_roi_mode": {
+          "default": 0,
+          "title": "Detector Roi Mode",
+          "type": "integer"
+        },
+        "mesh_range": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Mesh Range",
+          "type": "object"
+        },
+        "num_triggers": {
+          "default": 0,
+          "title": "Num Triggers",
+          "type": "integer"
+        },
+        "num_images_per_trigger": {
+          "default": 0,
+          "title": "Num Images Per Trigger",
+          "type": "integer"
+        },
+        "cell_counting": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Counting"
+        },
+        "mesh_center": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mesh Center"
+        },
+        "cell_spacing": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Spacing"
+        },
+        "sub_wedge_size": {
+          "default": 10,
+          "title": "Sub Wedge Size",
+          "type": "integer"
+        },
+        "disable_processing": {
+          "default": false,
+          "title": "Disable Processing",
+          "type": "boolean"
+        },
+        "inverse_beam": {
+          "default": false,
+          "title": "Inverse Beam",
+          "type": "boolean"
+        },
+        "space_group": {
+          "default": "",
+          "title": "Space Group",
+          "type": "string"
+        },
+        "cellA": {
+          "default": 0,
+          "title": "Cella",
+          "type": "number"
+        },
+        "cellB": {
+          "default": 0,
+          "title": "Cellb",
+          "type": "number"
+        },
+        "cellC": {
+          "default": 0,
+          "title": "Cellc",
+          "type": "number"
+        },
+        "cellAlpha": {
+          "default": 0,
+          "title": "Cellalpha",
+          "type": "number"
+        },
+        "cellBeta": {
+          "default": 0,
+          "title": "Cellbeta",
+          "type": "number"
+        },
+        "cellGamma": {
+          "default": 0,
+          "title": "Cellgamma",
+          "type": "number"
+        },
+        "helical": {
+          "default": false,
+          "title": "Helical",
+          "type": "boolean"
+        },
+        "mesh": {
+          "default": false,
+          "title": "Mesh",
+          "type": "boolean"
+        },
+        "taskIndexList": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindexlist"
+        },
+        "wedges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DataCollectionNodeModel"
+          },
+          "title": "Wedges",
+          "type": "array"
+        },
+        "swNumImages": {
+          "default": 0,
+          "title": "Swnumimages",
+          "type": "integer"
+        }
+      },
+      "title": "DataCollectionParameters",
+      "type": "object"
+    },
+    "EnergyScanNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/EnergyScanParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "EnergyScanNodeModel",
+      "type": "object"
+    },
+    "EnergyScanParameters": {
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "element": {
+          "default": "",
+          "title": "Element",
+          "type": "string"
+        },
+        "edge": {
+          "default": "",
+          "title": "Edge",
+          "type": "string"
+        }
+      },
+      "title": "EnergyScanParameters",
+      "type": "object"
+    },
+    "GenericTaskNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/GenericTaskParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "GenericTaskNodeModel",
+      "type": "object"
+    },
+    "GenericTaskParameters": {
+      "additionalProperties": true,
+      "description": "Parameters of tasks defined by a queue entry DATA_MODEL, for instance\nthe SSX collections. The fields that are not defined here are kept, they\nare validated by the DATA_MODEL of the queue entry.",
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "first_image": {
+          "default": 0,
+          "description": "First image number",
+          "title": "First Image",
+          "type": "integer"
+        },
+        "num_images": {
+          "default": 0,
+          "description": "Total number of images",
+          "title": "Num Images",
+          "type": "integer"
+        },
+        "osc_start": {
+          "default": 0,
+          "description": "Starting oscillation angle",
+          "title": "Osc Start",
+          "type": "number"
+        },
+        "osc_range": {
+          "default": 0,
+          "description": "Oscillation range per image",
+          "title": "Osc Range",
+          "type": "number"
+        },
+        "osc_total_range": {
+          "default": 0,
+          "title": "Osc Total Range",
+          "type": "number"
+        },
+        "offset": {
+          "default": 0,
+          "title": "Offset",
+          "type": "number"
+        },
+        "kappa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa"
+        },
+        "kappa_phi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Kappa Phi"
+        },
+        "exp_time": {
+          "default": 0,
+          "description": "Exposure time in seconds",
+          "title": "Exp Time",
+          "type": "number"
+        },
+        "num_lines": {
+          "default": 1,
+          "title": "Num Lines",
+          "type": "integer"
+        },
+        "energy": {
+          "default": 0,
+          "description": "Energy in keV",
+          "title": "Energy",
+          "type": "number"
+        },
+        "resolution": {
+          "default": 0,
+          "description": "Resolution in Angstrom",
+          "title": "Resolution",
+          "type": "number"
+        },
+        "detector_distance": {
+          "default": 0,
+          "title": "Detector Distance",
+          "type": "number"
+        },
+        "transmission": {
+          "default": 100,
+          "title": "Transmission",
+          "type": "number"
+        },
+        "shutterless": {
+          "default": true,
+          "title": "Shutterless",
+          "type": "boolean"
+        },
+        "take_snapshots": {
+          "default": 0,
+          "title": "Take Snapshots",
+          "type": "integer"
+        },
+        "detector_binning_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detector Binning Mode"
+        },
+        "detector_roi_mode": {
+          "default": 0,
+          "title": "Detector Roi Mode",
+          "type": "integer"
+        },
+        "mesh_range": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Mesh Range",
+          "type": "object"
+        },
+        "num_triggers": {
+          "default": 0,
+          "title": "Num Triggers",
+          "type": "integer"
+        },
+        "num_images_per_trigger": {
+          "default": 0,
+          "title": "Num Images Per Trigger",
+          "type": "integer"
+        },
+        "cell_counting": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Counting"
+        },
+        "mesh_center": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mesh Center"
+        },
+        "cell_spacing": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Spacing"
+        },
+        "sub_wedge_size": {
+          "default": 10,
+          "title": "Sub Wedge Size",
+          "type": "integer"
+        },
+        "disable_processing": {
+          "default": false,
+          "title": "Disable Processing",
+          "type": "boolean"
+        },
+        "inverse_beam": {
+          "default": false,
+          "title": "Inverse Beam",
+          "type": "boolean"
+        },
+        "space_group": {
+          "default": "",
+          "title": "Space Group",
+          "type": "string"
+        },
+        "cellA": {
+          "default": 0,
+          "title": "Cella",
+          "type": "number"
+        },
+        "cellB": {
+          "default": 0,
+          "title": "Cellb",
+          "type": "number"
+        },
+        "cellC": {
+          "default": 0,
+          "title": "Cellc",
+          "type": "number"
+        },
+        "cellAlpha": {
+          "default": 0,
+          "title": "Cellalpha",
+          "type": "number"
+        },
+        "cellBeta": {
+          "default": 0,
+          "title": "Cellbeta",
+          "type": "number"
+        },
+        "cellGamma": {
+          "default": 0,
+          "title": "Cellgamma",
+          "type": "number"
+        },
+        "helical": {
+          "default": false,
+          "title": "Helical",
+          "type": "boolean"
+        },
+        "mesh": {
+          "default": false,
+          "title": "Mesh",
+          "type": "boolean"
+        },
+        "taskIndexList": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindexlist"
+        },
+        "wedges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DataCollectionNodeModel"
+          },
+          "title": "Wedges",
+          "type": "array"
+        },
+        "swNumImages": {
+          "default": 0,
+          "title": "Swnumimages",
+          "type": "integer"
+        }
+      },
+      "title": "GenericTaskParameters",
+      "type": "object"
+    },
+    "WorkflowNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/WorkflowParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "WorkflowNodeModel",
+      "type": "object"
+    },
+    "WorkflowParameters": {
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "beam_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beam Size"
+        },
+        "cell_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Count"
+        },
+        "doc": {
+          "default": "",
+          "title": "Doc",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "numCols": {
+          "default": 0,
+          "title": "Numcols",
+          "type": "integer"
+        },
+        "numRows": {
+          "default": 0,
+          "title": "Numrows",
+          "type": "integer"
+        },
+        "requires": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "wfname": {
+          "default": "",
+          "title": "Wfname",
+          "type": "string"
+        },
+        "wfpath": {
+          "default": "",
+          "title": "Wfpath",
+          "type": "string"
+        }
+      },
+      "title": "WorkflowParameters",
+      "type": "object"
+    },
+    "XRFNodeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "default": 0,
+          "title": "State",
+          "type": "integer"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "sampleQueueID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samplequeueid"
+        },
+        "taskIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taskindex"
+        },
+        "diffractionPlan": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplan"
+        },
+        "diffractionPlanID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diffractionplanid"
+        },
+        "isDiffractionPlan": {
+          "default": false,
+          "title": "Isdiffractionplan",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parameters": {
+          "$ref": "#/$defs/XRFParameters"
+        }
+      },
+      "required": [
+        "sampleID",
+        "parameters"
+      ],
+      "title": "XRFNodeModel",
+      "type": "object"
+    },
+    "XRFParameters": {
+      "properties": {
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "",
+          "title": "Shape"
+        },
+        "directory": {
+          "default": "",
+          "title": "Directory",
+          "type": "string"
+        },
+        "process_directory": {
+          "default": "",
+          "title": "Process Directory",
+          "type": "string"
+        },
+        "xds_dir": {
+          "default": "",
+          "title": "Xds Dir",
+          "type": "string"
+        },
+        "base_prefix": {
+          "default": "",
+          "title": "Base Prefix",
+          "type": "string"
+        },
+        "mad_prefix": {
+          "default": "",
+          "title": "Mad Prefix",
+          "type": "string"
+        },
+        "reference_image_prefix": {
+          "default": "",
+          "title": "Reference Image Prefix",
+          "type": "string"
+        },
+        "wedge_prefix": {
+          "default": "",
+          "title": "Wedge Prefix",
+          "type": "string"
+        },
+        "run_number": {
+          "default": 0,
+          "title": "Run Number",
+          "type": "integer"
+        },
+        "suffix": {
+          "default": "",
+          "title": "Suffix",
+          "type": "string"
+        },
+        "precision": {
+          "default": 0,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "start_num": {
+          "default": 0,
+          "title": "Start Num",
+          "type": "integer"
+        },
+        "num_files": {
+          "default": 0,
+          "title": "Num Files",
+          "type": "integer"
+        },
+        "compression": {
+          "default": false,
+          "title": "Compression",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Filename"
+        },
+        "fullPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Fullpath"
+        },
+        "subdir": {
+          "default": "",
+          "title": "Subdir",
+          "type": "string"
+        },
+        "countTime": {
+          "default": 0,
+          "title": "Counttime",
+          "type": "number"
+        },
+        "exp_time": {
+          "default": 0,
+          "title": "Exp Time",
+          "type": "number"
+        }
+      },
+      "title": "XRFParameters",
+      "type": "object"
+    },
+    "SampleNode": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+        },
+        "queueID": {
+          "default": -1,
+          "title": "Queueid",
+          "type": "integer"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "sampleID": {
+          "title": "Sampleid",
+          "type": "string"
+        },
+        "limsID": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limsid"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "location": {
+          "title": "Location",
+          "type": "string"
+        },
+        "cell_no": {
+          "default": 0,
+          "title": "Cell No",
+          "type": "integer"
+        },
+        "puck_no": {
+          "default": 1,
+          "title": "Puck No",
+          "type": "integer"
+        },
+        "sampleName": {
+          "title": "Samplename",
+          "type": "string"
+        },
+        "proteinAcronym": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Proteinacronym"
+        },
+        "defaultPrefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Defaultprefix"
+        },
+        "defaultSubDir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "",
+          "title": "Defaultsubdir"
+        },
+        "tasks": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DataCollectionNodeModel"
+              },
+              {
+                "$ref": "#/$defs/CharacterisationNodeModel"
+              },
+              {
+                "$ref": "#/$defs/XRFNodeModel"
+              },
+              {
+                "$ref": "#/$defs/EnergyScanNodeModel"
+              },
+              {
+                "$ref": "#/$defs/WorkflowNodeModel"
+              },
+              {
+                "$ref": "#/$defs/GenericTaskNodeModel"
+              }
+            ]
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "crystalUUID": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crystaluuid"
+        },
+        "image_url": {
+          "default": "",
+          "title": "Image Url",
+          "type": "string"
+        },
+        "image_x": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image X"
+        },
+        "image_y": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Y"
+        },
+        "loadable": {
+          "default": true,
+          "title": "Loadable",
+          "type": "boolean"
+        },
+        "puck_barcode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Puck Barcode"
+        },
+        "puck_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Puck Type"
+        },
+        "sample_barcode": {
+          "default": "",
+          "title": "Sample Barcode",
+          "type": "string"
+        },
+        "sc_state": {
+          "default": "",
+          "title": "Sc State",
+          "type": "string"
+        },
+        "containerCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Containercode"
+        },
+        "crystalSpaceGroup": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crystalspacegroup"
+        },
+        "cellA": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cella"
+        },
+        "cellB": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellb"
+        },
+        "cellC": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellc"
+        },
+        "cellAlpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellalpha"
+        },
+        "cellBeta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellbeta"
+        },
+        "cellGamma": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cellgamma"
+        }
+      },
+      "required": [
+        "sampleID",
+        "location",
+        "sampleName",
+        "tasks"
+      ],
+      "title": "SampleNode",
+      "type": "object"
+    }
+  }
+}

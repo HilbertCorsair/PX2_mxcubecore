@@ -55,10 +55,9 @@ from mxcubecore.utils import conversion
 # It depends on knowing where in py4j socket is imported
 # Hacky, but the best solution to making py4j and gevent compatible
 
-
 origsocket = sys.modules.pop("socket")
 _origsocket = sys.modules.pop("_socket")
-import socket
+import socket  # noqa E402, F811 Needed as part of workaround for socket/oy4j connection
 
 java_gateway.socket = socket
 clientserver.socket = socket
@@ -78,18 +77,13 @@ class GphlWorkflowConnection(HardwareObject):
     """
 
     class HOConfig(ConfiguredObject.HOConfig):
-        """Temporary replacement for Pydantic class
-
-        Required during transition, as long as we do not have the fields defined"""
-
-        # Defaults - should be replaced by proper Pydantic
-        software_paths = {}
-        software_properties = {}
-        directory_locations = {}
-        gphl_subdir = "GPHL"
-        gphl_persistname = "persistence"
-        ssh_options = {}
-        connection_parameters = {}
+        software_paths: dict = {}
+        software_properties: dict = {}
+        directory_locations: dict = {}
+        gphl_subdir: str = "GPHL"
+        gphl_persistname: str = "persistence"
+        ssh_options: dict = {}
+        connection_parameters: dict = {}
 
     def __init__(self, name):
         super().__init__(name)
@@ -173,7 +167,7 @@ class GphlWorkflowConnection(HardwareObject):
 
     def open_connection(self):
         if self._gateway is None:
-            self.log.debug("Opening GΦL connection")
+            self.log.debug("Opening GPhL connection")
         else:
             return
 
@@ -196,7 +190,7 @@ class GphlWorkflowConnection(HardwareObject):
             java_parameters["port"] = val
 
         self.log.debug(
-            "Opening GΦL connection: %s ",
+            "Opening GPhL connection: %s ",
             (", ".join("%s:%s" % tt0 for tt0 in sorted(params.items()))),
         )
 
@@ -322,16 +316,16 @@ class GphlWorkflowConnection(HardwareObject):
         if not os.path.isdir(wdir):
             try:
                 os.makedirs(wdir)
-            except:
+            except Exception:
                 # No need to raise error - program will fail downstream
-                self.log.error("Could not create GΦL working directory: %s", wdir)
+                self.log.error("Could not create GPhL working directory: %s", wdir)
 
         for ss0 in command_list:
             ss0 = ss0.rsplit("=", maxsplit=1)[-1]
             if ss0.startswith("/") and "*" not in ss0 and not os.path.exists(ss0):
                 self.log.warning("File does not exist : %s", ss0)
 
-        self.log.info("GΦL execute :\n%s", " ".join(command_list))
+        self.log.info("GPhL execute :\n%s", " ".join(command_list))
 
         # Get environmental variables
         envs = os.environ.copy()
@@ -358,7 +352,7 @@ class GphlWorkflowConnection(HardwareObject):
         if runworkflow_opts:
             envs["RUNWORKFLOW_OPTS"] = " ".join(runworkflow_opts)
 
-        self.log.debug("Executing GΦL workflow, in environment %s", envs)
+        self.log.debug("Executing GPhL workflow, in environment %s", envs)
         try:
             self._running_process = subprocess.Popen(command_list, env=envs)
         except Exception:
@@ -370,7 +364,7 @@ class GphlWorkflowConnection(HardwareObject):
         self.update_state(self.STATES.READY)
 
         self.log.debug(
-            "GΦL workflow pid, returncode : %s, %s"
+            "GPhL workflow pid, returncode : %s, %s"
             % (self._running_process.pid, self._running_process.returncode)
         )
 
@@ -379,7 +373,7 @@ class GphlWorkflowConnection(HardwareObject):
             # No workflow to abort
             return
 
-        self.log.debug("GΦL workflow ended")
+        self.log.debug("GPhL workflow ended")
         self.update_state(self.STATES.OFF)
         if self._await_result is not None:
             # We are awaiting an answer - give an abort
@@ -405,14 +399,14 @@ class GphlWorkflowConnection(HardwareObject):
                         time.sleep(9)
                         if xx0.poll() is None:
                             xx0.kill()
-            except:
+            except Exception:
                 self.log.info(
                     "Exception while terminating external workflow process %s", xx0
                 )
                 self.log.info("Error was:", exc_info=True)
 
     def close_connection(self):
-        self.log.debug("GΦL Close connection ")
+        self.log.debug("GPhL Close connection ")
         xx0 = self._gateway
         self._gateway = None
         if xx0 is not None:
@@ -455,7 +449,7 @@ class GphlWorkflowConnection(HardwareObject):
         correlation_id = xx0.correlation_id
 
         if not payload:
-            self.log.warning("GΦL Empty or unparsable information message. Ignored")
+            self.log.warning("GPhL Empty or unparsable information message. Ignored")
         elif self.workflow_queue is not None:
             # Could happen if we have ended the workflow
             self.workflow_queue.put_nowait(
@@ -513,7 +507,7 @@ class GphlWorkflowConnection(HardwareObject):
 
         elif not payload:
             self.log.error(
-                "GΦL message lacks payload - sending 'Abort' to external workflow"
+                "GPhL message lacks payload - sending 'Abort' to external workflow"
             )
             return self._response_to_server(
                 GphlMessages.BeamlineAbort(), correlation_id
@@ -569,7 +563,7 @@ class GphlWorkflowConnection(HardwareObject):
                     self.workflow_ended()
                 else:
                     self.log.debug(
-                        "GΦL - response=%s messageId=%s"
+                        "GPhL - response=%s messageId=%s"
                         % (result.__class__.__name__, correlation_id)
                     )
                 return self._response_to_server(result, correlation_id)
@@ -585,7 +579,7 @@ class GphlWorkflowConnection(HardwareObject):
             return None
 
         else:
-            self.log.error("GΦL Unknown message type: %s - aborting", message_type)
+            self.log.error("GPhL Unknown message type: %s - aborting", message_type)
             return self._response_to_server(
                 GphlMessages.BeamlineAbort(), correlation_id
             )
@@ -622,7 +616,7 @@ class GphlWorkflowConnection(HardwareObject):
                 converter = getattr(self, converterName)
             except AttributeError:
                 self.log.error(
-                    "GΦL Message type %s not recognised (no %s function)"
+                    "GPhL Message type %s not recognised (no %s function)"
                     % (message_type, converterName)
                 )
                 payload = None
@@ -632,7 +626,7 @@ class GphlWorkflowConnection(HardwareObject):
                     payload = converter(py4j_message.getPayload())
                 except NotImplementedError:
                     self.log.error(
-                        "Processing of GΦL message %s not implemented", message_type
+                        "Processing of GPhL message %s not implemented", message_type
                     )
                     payload = None
         return GphlMessages.ParsedMessage(
@@ -640,7 +634,32 @@ class GphlWorkflowConnection(HardwareObject):
         )
 
     def _RequestConfiguration_to_python(self, py4jRequestConfiguration):
-        return GphlMessages.RequestConfiguration()
+        py4jWorkflowVersion = py4jRequestConfiguration.getWorkflowVersion()
+        workflowVersion = self._SimpleVersion_to_string(py4jWorkflowVersion)
+        metadata = py4jWorkflowVersion.getBuildmetadata()
+        if metadata:
+            # NB buildtime is not used now, but could be in later versions
+            # NB a human-readable buildtime is part of the metadata
+            # buildtime = py4jWorkflowVersion.getBuildTime()
+            if not py4jWorkflowVersion.isClean():
+                metadata += "-dirty"
+            workflowVersion = f"{workflowVersion}+{metadata}"
+        abiVersion = self._SimpleVersion_to_string(
+            py4jRequestConfiguration.getAbiVersion()
+        )
+        return GphlMessages.RequestConfiguration(workflowVersion, abiVersion)
+
+    def _SimpleVersion_to_string(self, py4jSimpleVersion):
+        parts = [
+            str(py4jSimpleVersion.getMajor()),
+            str(py4jSimpleVersion.getMinor()),
+            str(py4jSimpleVersion.getPatch()),
+        ]
+        xx0 = py4jSimpleVersion.getPrerelease()
+        result = ".".join(parts)
+        if xx0:
+            result += xx0
+        return result
 
     def _ObtainPriorInformation_to_python(self, py4jObtainPriorInformation):
         return GphlMessages.ObtainPriorInformation()
@@ -663,6 +682,14 @@ class GphlWorkflowConnection(HardwareObject):
             detectorSetting = self._DetectorSetting_to_python(detectorSetting)
         else:
             detectorSetting = None
+        reflectingRangeEsd = None
+        try:
+            if py4jGeometricStrategy.isSetReflectingRangeEsd():
+                reflectingRangeEsd = py4jGeometricStrategy.getReflectingRangeEsd()
+        except Exception:  # noqa S110
+            # Temporary fix, pending upgrading of the GPhL workflow
+            # NB the error raised is likely Py4JError - but we do not care
+            pass
         return GphlMessages.GeometricStrategy(
             # isInterleaved=py4jGeometricStrategy.isInterleaved(),
             isUserModifiable=py4jGeometricStrategy.isUserModifiable(),
@@ -673,6 +700,7 @@ class GphlWorkflowConnection(HardwareObject):
             defaultBeamSetting=beamSetting,
             defaultDetectorSetting=detectorSetting,
             sweeps=sweeps,
+            reflectingRangeEsd=reflectingRangeEsd,
             id_=uuid.UUID(uuidString),
         )
 
@@ -919,7 +947,7 @@ class GphlWorkflowConnection(HardwareObject):
 
         try:
             response = self._gateway.jvm.Py4jMessage(py4j_payload, correlation_id)
-        except:
+        except Exception:
             self.abort_workflow(
                 message="Error creating Java message (%s) to send to workflow"
                 % py4j_payload.getClass().getSimpleName()

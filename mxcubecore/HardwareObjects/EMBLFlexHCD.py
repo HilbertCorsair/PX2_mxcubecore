@@ -29,15 +29,12 @@ Example xml file:
 </object>
 """
 
-import ast
 import base64
 import logging
 import pickle
 import time
-from typing import (
-    Any,
-    List,
-)
+from ast import literal_eval
+from typing import Any, List
 
 import gevent
 from PyTango.gevent import DeviceProxy
@@ -149,8 +146,10 @@ class EMBLFlexHCD(SampleChanger):
         super(EMBLFlexHCD, self).__init__(self.__TYPE__, True, *args, **kwargs)
 
     def init(self):
-        _pucks = '["UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI"]'
-        pucks = ast.literal_eval(self.get_property("puck_configuration", _pucks))
+        _pucks = ["UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI"]
+        pucks = self.get_property("puck_configuration", _pucks)
+        if isinstance(pucks, str):
+            pucks = literal_eval(pucks)
 
         for i in range(8):
             cell = Cell(self, i + 1, pucks[i])
@@ -576,11 +575,11 @@ class EMBLFlexHCD(SampleChanger):
                         logging.getLogger("user_level_log").info(
                             "Sample is Loaded from EMBLFlexHCD.py "
                         )
-                        HWR.beamline.diffractometer.wait_ready(100)
-                        HWR.beamline.diffractometer.run_script("ChangePhase_centring")
-                        HWR.beamline.diffractometer.run_script(
-                            "sample_centering", wait=False
+                        HWR.beamline.diffractometer.wait_status_ready(100)
+                        HWR.beamline.diffractometer.run_custom_script(
+                            "ChangePhase_centring"
                         )
+                        HWR.beamline.diffractometer.run_custom_script("sample_centring")
                     break
 
                 gevent.sleep(1)

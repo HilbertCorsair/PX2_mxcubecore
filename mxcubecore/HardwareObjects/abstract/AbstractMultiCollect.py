@@ -321,9 +321,8 @@ class AbstractMultiCollect(object):
 
         snapshot_directory = dc_params["fileinfo"]["archive_directory"]
 
-        if HWR.beamline.diffractometer.in_plate_mode:
-            if self.number_of_snapshots > 0:
-                self.number_of_snapshots = 1
+        if HWR.beamline.diffractometer.in_plate_mode and self.number_of_snapshots > 0:
+            self.number_of_snapshots = 1
 
         if not os.path.exists(snapshot_directory):
             self.create_directories(snapshot_directory)
@@ -357,9 +356,9 @@ class AbstractMultiCollect(object):
         pass
 
     def prepare_wedges_to_collect(
-        self, start, nframes, osc_range, subwedge_size=1, overlap=0
+        self, start, nframes, osc_range, subwedge_size=1, offset=0
     ):
-        if overlap == 0:
+        if offset == 0:
             wedge_sizes_list = [nframes // subwedge_size] * subwedge_size
         else:
             wedge_sizes_list = [subwedge_size] * (nframes // subwedge_size)
@@ -371,7 +370,7 @@ class AbstractMultiCollect(object):
 
         for wedge_size in wedge_sizes_list:
             wedges_to_collect.append((start, wedge_size))
-            start += wedge_size * osc_range - overlap
+            start += wedge_size * osc_range + offset
 
         return wedges_to_collect
 
@@ -472,7 +471,7 @@ class AbstractMultiCollect(object):
             data_collect_parameters["status"] = "failed"
 
             logging.getLogger("user_level_log").info("Storing data collection in LIMS")
-            (self.collection_id, detector_id) = HWR.beamline.lims.store_data_collection(
+            self.collection_id, detector_id = HWR.beamline.lims.store_data_collection(
                 data_collect_parameters, self.bl_config
             )
 
@@ -575,21 +574,28 @@ class AbstractMultiCollect(object):
             if pos is not None and motor is not None:
                 positions_str += motor + ("=%f" % pos) + " "
 
-        data_collect_parameters["actualCenteringPosition"] = positions_str.strip()
+        data_collect_parameters["actualCentringPosition"] = positions_str.strip()
 
         self.move_motors(motors_to_move_before_collect)
         HWR.beamline.diffractometer.save_centring_positions()
+
+        beam_size = HWR.beamline.beam.get_value()
 
         if data_collect_parameters.get("take_snapshots", False):
             logging.getLogger("user_level_log").info(
                 f"Taking sample ({self.number_of_snapshots}) snapshosts"
             )
             self.take_snapshots(data_collect_parameters)
+
         centring_info = HWR.beamline.sample_view.get_centring_status()
+
         # move *again* motors, since taking snapshots may change positions
-        logging.getLogger("user_level_log").info(
-            "Moving motors to centered position: %r", motors_to_move_before_collect
-        )
+        msg = f"Moving motors to centered position: {motors_to_move_before_collect}"
+        logging.getLogger("user_level_log").info(msg)
+
+        if len(beam_size) == 4:
+            HWR.beamline.beam.set_value(beam_size[3])
+
         self.move_motors(motors_to_move_before_collect)
 
         if HWR.beamline.lims:
@@ -633,17 +639,12 @@ class AbstractMultiCollect(object):
                     full_snapshot = os.path.join(snapshot_directory, snapshot_filename)
 
                     try:
-                        f = open(full_snapshot, "w")
-                        logging.getLogger("user_level_log").info(
-                            "Saving snapshot %d", snapshot_i
-                        )
-                        f.write(img_data)
+                        with open(full_snapshot, "w") as f:
+                            msg = f"Saving snapshot {snapshot_i}"
+                            logging.getLogger("user_level_log").info(msg)
+                            f.write(img_data)
                     except Exception:
                         logging.getLogger("HWR").exception("Could not save snapshot!")
-                        try:
-                            f.close()
-                        except Exception:
-                            logging.getLogger("HWR").exception("")
 
                     data_collect_parameters["xtalSnapshotFullPath%i" % snapshot_i] = (
                         full_snapshot
@@ -653,16 +654,16 @@ class AbstractMultiCollect(object):
                     snapshot_i += 1
 
             try:
-                data_collect_parameters["centeringMethod"] = centring_info["method"]
+                data_collect_parameters["centringMethod"] = centring_info["method"]
             except Exception:
-                data_collect_parameters["centeringMethod"] = None
+                data_collect_parameters["centringMethod"] = None
 
         if HWR.beamline.lims:
             try:
                 logging.getLogger("user_level_log").info(
                     "Updating data collection in LIMS"
                 )
-                if "kappa" in data_collect_parameters["actualCenteringPosition"]:
+                if "kappa" in data_collect_parameters["actualCentringPosition"]:
                     data_collect_parameters["oscillation_sequence"][0]["kappaStart"] = (
                         current_diffractometer_position["kappa"]
                     )
@@ -684,7 +685,7 @@ class AbstractMultiCollect(object):
             oscillation_parameters["number_of_images"],
             oscillation_parameters["range"],
             subwedge_size,
-            oscillation_parameters["overlap"],
+            oscillation_parameters["offset"],
         )
         nframes = sum([wedge_size for _, wedge_size in wedges_to_collect])
 
@@ -719,7 +720,7 @@ class AbstractMultiCollect(object):
         self.first_image_timeout = 30 + oscillation_parameters["exposure_time"]
         self.data_collection_hook(data_collect_parameters)
 
-        if "transmission" in data_collect_parameters:
+        if data_collect_parameters["transmission"]:
             logging.getLogger("user_level_log").info(
                 "Setting transmission to %f", data_collect_parameters["transmission"]
             )
@@ -734,7 +735,7 @@ class AbstractMultiCollect(object):
                 )
                 raise
 
-        if "wavelength" in data_collect_parameters:
+        if data_collect_parameters.get("wavelength"):
             logging.getLogger("user_level_log").info(
                 "Setting wavelength to %f", data_collect_parameters["wavelength"]
             )
@@ -748,7 +749,7 @@ class AbstractMultiCollect(object):
                     data_collect_parameters["wavelength"],
                 )
                 raise
-        elif "energy" in data_collect_parameters:
+        elif data_collect_parameters["energy"]:
             logging.getLogger("user_level_log").info(
                 "Setting energy to %f", data_collect_parameters["energy"]
             )
@@ -762,8 +763,8 @@ class AbstractMultiCollect(object):
                 )
                 raise
 
-        if "resolution" in data_collect_parameters:
-            resolution = data_collect_parameters["resolution"]["upper"]
+        if data_collect_parameters["resolution"]:
+            resolution = data_collect_parameters["resolution"]
             logging.getLogger("user_level_log").info(
                 "Setting resolution to %f", resolution
             )
@@ -775,7 +776,7 @@ class AbstractMultiCollect(object):
                     "Failed to set resolution to %f", resolution
                 )
                 raise
-        elif "detector_distance" in oscillation_parameters:
+        elif oscillation_parameters["detector_distance"]:
             logging.getLogger("user_level_log").info(
                 "Moving detector to %f", data_collect_parameters["detector_distance"]
             )
@@ -844,10 +845,10 @@ class AbstractMultiCollect(object):
                     data_collect_parameters["resolutionAtCorner"] = (
                         self.get_resolution_at_corner()
                     )
-                    beam_size_x, beam_size_y = self.get_beam_size()
-                    data_collect_parameters["beamSizeAtSampleX"] = beam_size_x
-                    data_collect_parameters["beamSizeAtSampleY"] = beam_size_y
-                    data_collect_parameters["beamShape"] = self.get_beam_shape()
+                    beam_size = HWR.beamline.beam.get_value()
+                    data_collect_parameters["beamSizeAtSampleX"] = beam_size[0]
+                    data_collect_parameters["beamSizeAtSampleY"] = beam_size[1]
+                    data_collect_parameters["beamShape"] = beam_size[2].name
                     hor_gap, vert_gap = self.get_slit_gaps()
                     data_collect_parameters["slitGapHorizontal"] = hor_gap
                     data_collect_parameters["slitGapVertical"] = vert_gap
@@ -1290,32 +1291,32 @@ class AbstractMultiCollect(object):
         # use default of 200
         residues = residues or 200
 
-        processAnalyseParams = {}
-        processAnalyseParams["EDNA_files_dir"] = EDNA_files_dir
+        analyse_params = {}
+        analyse_params["EDNA_files_dir"] = EDNA_files_dir
 
         try:
             if isinstance(xds_dir, list):
-                processAnalyseParams["collections_params"] = xds_dir
+                analyse_params["collections_params"] = xds_dir
             else:
-                processAnalyseParams["datacollect_id"] = self.collection_id
-                processAnalyseParams["xds_dir"] = xds_dir
-            processAnalyseParams["anomalous"] = anomalous
-            processAnalyseParams["residues"] = residues
-            processAnalyseParams["spacegroup"] = spacegroup
-            processAnalyseParams["cell"] = cell
+                analyse_params["datacollect_id"] = self.collection_id
+                analyse_params["xds_dir"] = xds_dir
+            analyse_params["anomalous"] = anomalous
+            analyse_params["residues"] = residues
+            analyse_params["spacegroup"] = spacegroup
+            analyse_params["cell"] = cell
         except Exception as err:
             msg = f"DataCollect:processing: {err}"
             logging.getLogger().exception(msg)
         else:
             programs = self.get_property("auto_processing")
             try:
-                autoprocessing.start(programs, process_event, processAnalyseParams)
+                autoprocessing.start(programs, process_event, analyse_params)
             except Exception:
                 logging.getLogger().exception("Error starting processing")
 
             if process_event == "after" and do_inducedraddam:
                 try:
-                    autoprocessing.startInducedRadDam(processAnalyseParams)
+                    autoprocessing.startInducedRadDam(analyse_params)
                 except Exception:
                     logging.exception("Error starting induced rad.dam")
 
@@ -1341,3 +1342,14 @@ class AbstractMultiCollect(object):
         self.mesh_total_nb_frames = total_nb_frames
         self.mesh_range = mesh_range_param
         self.mesh_center = mesh_center_param
+
+    def display_image(self, image_filename: str, image_num: int = 1):
+        """
+        Site specific call to a diffraction viewer, defaults to adxv notify
+
+        Args:
+           image_filename: full path to image file
+           image_num: image number within image file to open (if it contains
+                      multiple images i.e HDF5)
+        """
+        self.adxv_notify(image_filename=image_filename, image_num=image_num)

@@ -125,6 +125,10 @@ class FakeDiffractometer:
     def wait_status_ready(self, timeout=None):
         """No-op: the fake diffractometer is always ready."""
 
+    def get_chip_configuration(self):
+        """No SSX chip head: move_to_beam takes the goniometer path."""
+        return None
+
     def set_value_motors(self, positions, simultaneous=True, timeout=None):
         self.moves.append(dict(positions))
         for role, value in positions.items():

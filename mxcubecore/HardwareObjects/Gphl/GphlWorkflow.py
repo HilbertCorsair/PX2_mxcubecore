@@ -44,6 +44,8 @@ import f90nml
 import gevent
 import gevent.event
 import gevent.queue
+import numpy
+from packaging.version import Version
 
 from mxcubecore import HardwareRepository as HWR
 from mxcubecore.BaseHardwareObjects import (
@@ -60,6 +62,15 @@ from mxcubecore.queue_entry import (
     QUEUE_ENTRY_STATUS,
     QueueAbortedException,
 )
+
+__copyright__ = """ Copyright © 2016 - 2019 by Global Phasing Ltd. """
+__license__ = "LGPLv3+"
+__author__ = "Rasmus H Fogh"
+
+gphl_version_str = "2.1.0+202604292339.0-xf763e76"
+
+# Switch disabling processing macro handling until GPhL workflow is ready
+ACTIVATE_PROCESSING_MACROS = False
 
 
 @enum.unique
@@ -81,9 +92,13 @@ class GphlWorkflowStates(enum.Enum):
     UNKNOWN = 5
 
 
-__copyright__ = """ Copyright © 2016 - 2019 by Global Phasing Ltd. """
-__license__ = "LGPLv3+"
-__author__ = "Rasmus H Fogh"
+# Conversion factor from experimentally determined reflecting_range_esd
+# to default image width
+# Value taken from Acta Cryst D (2012) D68, 42-56, and GPhL colleagues
+MOSAICITY_TO_IMAGE_WIDTH = 0.33
+
+# Constant - named option for pulldown
+SPECIFY_URL = "Specify Url"
 
 # Additional sample/diffraction plan data for GPhL emulation samples.
 EMULATION_DATA = {
@@ -115,7 +130,7 @@ RECENTRING_MODES = OrderedDict(
 # The list of keys, plus "", defines the GPhL lattices pulldown.
 lattice2point_group_tags = OrderedDict(
     aP=("1",),
-    Triclinic=("2",),
+    Triclinic=("1",),
     mP=("2",),
     mC=("2",),
     mI=("2",),
@@ -187,13 +202,8 @@ class GphlWorkflow(HardwareObject):
     PARAMETERS_CANCELLED = "PARAMETERS_CANCELLED"
 
     class HOConfig(ConfiguredObject.HOConfig):
-        """Temporary replacement for Pydantic class
-
-        Required during transition, as long as we do not have the fields defined"""
-
-        # Defaults - should be replaced by proper Pydantic
-        workflows = {}  # noqa: RUF012
-        settings = {}  # noqa: RUF012
+        workflows: dict = {}
+        settings: dict = {}
 
     def __init__(self, name):
         super().__init__(name)
@@ -352,7 +362,7 @@ class GphlWorkflow(HardwareObject):
         ll0 = instrument_data.get("beamstop_param_names")
         ll1 = instrument_data.get("beamstop_param_vals")
         if ll0 and ll1:
-            for tag, val in zip(ll0, ll1):
+            for tag, val in zip(ll0, ll1, strict=True):
                 instrument_data[tag.lower()] = val
 
         self.detector_segments = instrument_input.get("segment_list")
@@ -379,7 +389,6 @@ class GphlWorkflow(HardwareObject):
         Returns:
             dict: Parameter value dictionary
         """
-
         resolution_decimals = 3
         data_model = self._queue_entry.get_data_model()
         strategy_settings = data_model.strategy_settings
@@ -407,25 +416,33 @@ class GphlWorkflow(HardwareObject):
                         space_group = ""
                 else:
                     space_group = ""
-        elif space_group:
-            crystal_class = crystal_symmetry.SPACEGROUP_MAP[space_group].crystal_class
-            info = crystal_symmetry.CRYSTAL_CLASS_MAP[crystal_class]
-            lattice = info.bravais_lattice
-            point_group = info.point_group
-            point_groups = lattice2point_group_tags[lattice]
-            if point_group not in point_groups:
-                point_group = point_groups[-1]
-            lattice_tags = [""] + list(lattice2point_group_tags)
-            if space_group not in crystal_symmetry.XTAL_SPACEGROUPS:
-                # Non-enantiomeric space groups not supported in user interface
-                space_group = ""
         else:
-            lattice = ""
-            point_group = ""
-            lattice_tags = [""] + list(lattice2point_group_tags)
-            point_groups = [""] + all_point_group_tags
+            flux = HWR.beamline.flux
+            if not (flux and flux.get_average_flux_density()):
+                logging.getLogger("user_level_log").warning(
+                    "Cannot measure flux density. Transmission estimation is disabled."
+                )
+            if space_group:
+                crystal_class = crystal_symmetry.SPACEGROUP_MAP[
+                    space_group
+                ].crystal_class
+                info = crystal_symmetry.CRYSTAL_CLASS_MAP[crystal_class]
+                lattice = info.bravais_lattice
+                point_group = info.point_group
+                point_groups = lattice2point_group_tags[lattice]
+                if point_group not in point_groups:
+                    point_group = point_groups[-1]
+                lattice_tags = [""] + list(lattice2point_group_tags)
+                if space_group not in crystal_symmetry.XTAL_SPACEGROUPS:
+                    # Non-enantiomeric space groups not supported in user interface
+                    space_group = ""
+            else:
+                lattice = ""
+                point_group = ""
+                lattice_tags = [""] + list(lattice2point_group_tags)
+                point_groups = [""] + all_point_group_tags
         schema = {
-            "title": "GΦL Pre-strategy parameters",
+            "title": "GPhL Pre-strategy parameters",
             "type": "object",
             "properties": {},
         }
@@ -433,39 +450,39 @@ class GphlWorkflow(HardwareObject):
         fields["cell_a"] = {
             "title": "a",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "readOnly": True,
         }
         fields["cell_b"] = {
             "title": "b",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "readOnly": True,
         }
         fields["cell_c"] = {
             "title": "c",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "readOnly": True,
         }
         fields["cell_alpha"] = {
             "title": "α",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "maximum": 180,
             "readOnly": True,
         }
         fields["cell_beta"] = {
             "title": "β",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "maximum": 180,
             "readOnly": True,
         }
         fields["cell_gamma"] = {
             "title": "γ",
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.1,
             "maximum": 180,
             "readOnly": True,
         }
@@ -503,7 +520,7 @@ class GphlWorkflow(HardwareObject):
             "title": "Radiation sensitivity",
             "default": data_model.relative_rad_sensitivity or 1.0,
             "type": "number",
-            "minimum": 0,
+            "minimum": 0.000001,
         }
         fields["crystal_thickness"] = {
             "title": "Crystal thickness (µ)",
@@ -521,6 +538,20 @@ class GphlWorkflow(HardwareObject):
             "title": "Reference MTZ file Url (multiple Urls not yet supported)",
             "type": "textarea",
             "default": "",
+        }
+        fields["processing_macro_url"] = {
+            "title": "Special processing macro Url",
+            "type": "textarea",
+            "default": "",
+        }
+        macros_list = [""]
+        macros_list.extend(self.config.settings.get("processing_macros", []))
+        macros_list.append(SPECIFY_URL)
+        fields["processing_macro"] = {
+            "title": "Special processing macro",
+            "type": "string",
+            "default": "",
+            "enum": macros_list,
         }
         resolution = data_model.aimed_resolution or HWR.beamline.resolution.get_value()
         resolution = round(resolution, resolution_decimals)
@@ -563,6 +594,8 @@ class GphlWorkflow(HardwareObject):
                 energy_tag = ll0[0]
             else:
                 energy_tag = self.config.settings["default_beam_energy_tag"]
+
+            fields["use_cell_for_processing"]["title"] = "Use for processing"
         else:
             # Characterisation
             strategies = self.config.settings["characterisation_strategies"]
@@ -593,6 +626,7 @@ class GphlWorkflow(HardwareObject):
             for tag, val in zip(
                 ("cell_a", "cell_b", "cell_c", "cell_alpha", "cell_beta", "cell_gamma"),
                 data_model.cell_parameters,
+                strict=True,
             ):
                 fields[tag]["default"] = val
         else:
@@ -717,9 +751,10 @@ class GphlWorkflow(HardwareObject):
             # Acquisition
             fields["relative_rad_sensitivity"]["readOnly"] = True
             fields["indexing_solution"] = {
-                "title": "--- Select indexing solution : ---",
+                "title": "Select indexing solution :",
                 "type": "string",
             }
+            ui_schema["crystal_data"]["sgroup"]["ui:order"].remove("crystal_thickness")
 
             # Color green (figuratively) if matches lattices
             # NBNB TBD Redo once ABI has changed
@@ -752,6 +787,16 @@ class GphlWorkflow(HardwareObject):
                 },
             }
             if self.config.settings.get("advanced_mode"):
+                if ACTIVATE_PROCESSING_MACROS:
+                    ui_schema["parameters"]["column2"]["ui:order"].append(
+                        "processing_macro"
+                    )
+                    ui_schema["ui:order"].append("processing_macro_url")
+                    ui_schema["processing_macro_url"] = {
+                        "ui:options": {
+                            "update_on_change": True,
+                        },
+                    }
                 ui_schema["ui:order"].append("reffiles")
                 ui_schema["reffiles"] = {
                     "ui:options": {
@@ -822,6 +867,18 @@ class GphlWorkflow(HardwareObject):
                         raise ValueError("Invalid url string: %s" % line)
             if reffiles:
                 params["reference_reflection_files"] = reffiles
+
+        # Validate and convert processing_macro_url
+        text = params.pop("processing_macro_url", "")
+        if text:
+            line = text.strip()
+            if line:
+                if line.startswith("/"):
+                    line = "file:" + line
+                if validate_url(line):
+                    params["processing_macro_url"] = line
+                else:
+                    raise ValueError("Invalid url string: %s" % line)
 
         # Convert energy field to a single tuple
         params["energies"] = (params.pop("energy"),)
@@ -938,14 +995,14 @@ class GphlWorkflow(HardwareObject):
 
                 tt0 = self._workflow_queue.get()
                 if tt0 is StopIteration:
-                    self.log.debug("GΦL queue StopIteration")
+                    self.log.debug("GPhL queue StopIteration")
                     break
 
                 message_type, payload, correlation_id, result_list = tt0
                 func = self._processor_functions.get(message_type)
                 if func is None:
                     self.log.error(
-                        "GΦL message %s not recognised by MXCuBE. Terminating...",
+                        "GPhL message %s not recognised by MXCuBE. Terminating...",
                         message_type,
                     )
                     break
@@ -953,7 +1010,7 @@ class GphlWorkflow(HardwareObject):
                     if not self.config.settings.get("suppress_external_log_output"):
                         func(payload, correlation_id)
                 else:
-                    self.log.info("GΦL queue processing %s", message_type)
+                    self.log.info("GPhL queue processing %s", message_type)
                     response = func(payload, correlation_id)
                     if result_list is not None:
                         result_list.append((response, correlation_id))
@@ -998,18 +1055,18 @@ class GphlWorkflow(HardwareObject):
     # Message handlers:
 
     def workflow_aborted(self, payload=None, correlation_id=None):
-        logging.getLogger("user_level_log").warning("GΦL Workflow aborted.")
+        logging.getLogger("user_level_log").warning("GPhL Workflow aborted.")
         self.update_specific_state(self.SPECIFIC_STATES.ABORTED)
         if self._workflow_queue:
             self._workflow_queue.put_nowait(StopIteration)
 
     def workflow_completed(self, payload=None, correlation_id=None):
-        logging.getLogger("user_level_log").info("GΦL Workflow completed.")
+        logging.getLogger("user_level_log").info("GPhL Workflow completed.")
         self.update_specific_state(self.SPECIFIC_STATES.COMPLETED)
         self._workflow_queue.put_nowait(StopIteration)
 
     def workflow_failed(self, payload=None, correlation_id=None):
-        logging.getLogger("user_level_log").warning("GΦL Workflow failed.")
+        logging.getLogger("user_level_log").warning("GPhL Workflow failed.")
         self.update_specific_state(self.SPECIFIC_STATES.FAULT)
         self._workflow_queue.put_nowait(StopIteration)
 
@@ -1035,6 +1092,28 @@ class GphlWorkflow(HardwareObject):
         self.log.info("%s : FINISHED", name)
 
     def get_configuration_data(self, payload, correlation_id):
+        wf_version_str = payload.workflowVersion
+        abi_version_str = payload.abiVersion
+        logging.getLogger("user_level_log").info(
+            "GPhL Workflow %s, beamline interface: %s"
+            % (wf_version_str.split("+")[0], abi_version_str.split("+")[0])
+        )
+        if wf_version_str and gphl_version_str:
+            gphl_version = Version(gphl_version_str)
+            wf_release = Version(wf_version_str).release
+            gphl_release = gphl_version.release
+            if wf_release[0] != gphl_release[0]:
+                raise ValueError(
+                    "MXCuBE gphl version %s incompatible with GPhL release version %s"
+                    % (gphl_version, wf_version_str)
+                )
+
+            elif wf_release < gphl_release:
+                raise ValueError(
+                    "GPhL release version %s older than MXCuBE gphl version %s."
+                    % (wf_version_str, gphl_version_str)
+                    + "Upgrade to new GPhL release"
+                )
         return GphlMessages.ConfigurationData(self.file_paths["gphl_beamline_config"])
 
     def query_collection_strategy(self, geometric_strategy):
@@ -1055,9 +1134,11 @@ class GphlWorkflow(HardwareObject):
         )
 
         grouped_sweeps = []
+        last = {}
         inverse_beam = False
         for sweep in geometric_strategy.get_ordered_sweeps():
-            last = grouped_sweeps and grouped_sweeps[-1]
+            if grouped_sweeps:
+                last = grouped_sweeps[-1]
             if last:
                 if sweep.sweepGroup == last["group_no"]:
                     inverse_beam = True
@@ -1093,7 +1174,7 @@ class GphlWorkflow(HardwareObject):
                 data_model.crystal_classes,
                 phasing=(data_model.strategy_type == "phasing"),
             )
-            info_title = "--- %s ---" % title_string
+            info_title = title_string
             lines = [
                 "Strategy '%s', for symmetry '%s'\n"
                 % (
@@ -1123,13 +1204,13 @@ class GphlWorkflow(HardwareObject):
         else:
             # Characterisation
             title_string = "Characterisation"
-            info_title = "--- GΦL Characterisation strategy ---"
+            info_title = "GPhL Characterisation strategy"
             lines = ["Experiment length: %6.1f°" % data_model.strategy_length]
             beam_energies = OrderedDict((("Characterisation", initial_energy),))
             dose_label = "Characterisation dose (MGy)"
             if not self.config.settings.get("recentre_before_start"):
                 # replace planned orientation with current orientation
-                current_pos_dict = HWR.beamline.diffractometer.get_positions()
+                current_pos_dict = HWR.beamline.sample_view.get_positions()
                 dd0 = grouped_sweeps[0]["axis_settings"]
                 for tag in dd0:
                     pos = current_pos_dict.get(tag)
@@ -1208,7 +1289,7 @@ class GphlWorkflow(HardwareObject):
             reslimits = (0.5, 5.0)
 
         schema = {
-            "title": "GΦL %s parameters" % title_string,
+            "title": "GPhL %s parameters" % title_string,
             "type": "object",
             "properties": {},
         }
@@ -1237,7 +1318,7 @@ class GphlWorkflow(HardwareObject):
             "title": "Dose budget (MGy)",
             "type": "number",
             "default": dose_budget - data_model.characterisation_dose,
-            "minimum": 0.0,
+            "minimum": 0.000001,
             "readOnly": True,
         }
         fields["use_dose"] = {
@@ -1278,6 +1359,14 @@ class GphlWorkflow(HardwareObject):
                 "upperBound": 99,
                 "stepsize": 1,
             }
+            reflecting_range_esd = data_model.reflecting_range_esd
+            if reflecting_range_esd:
+                fields["reflecting_range_esd"] = {
+                    "title": "Mosaicity (°)",
+                    "type": "number",
+                    "default": reflecting_range_esd,
+                    "readOnly": True,
+                }
 
         if is_interleaved:
             wedge_widths = self.config.settings.get("wedge_widths") or [48, 24, 72, 360]
@@ -1424,6 +1513,10 @@ class GphlWorkflow(HardwareObject):
                 -1,
                 "repetition_count",
             )
+            if data_model.reflecting_range_esd:
+                ui_schema["parameters"]["column2"]["ui:order"].insert(
+                    2, "reflecting_range_esd"
+                )
 
         ll0 = ui_schema["parameters"]["column2"]["ui:order"]
         ll0.extend(list(beam_energies))
@@ -1528,15 +1621,32 @@ class GphlWorkflow(HardwareObject):
             gphl_workflow_model.dose_correction_factor = 1.0
         gphl_workflow_model.strategy_length = strategy_length
 
+        reflecting_range_esd = geometric_strategy.reflectingRangeEsd
+        gphl_workflow_model.reflecting_range_esd = reflecting_range_esd
+
         allowed_widths = geometric_strategy.allowedWidths
         if allowed_widths:
-            default_image_width = float(
-                allowed_widths[geometric_strategy.defaultWidthIdx or 0]
-            )
+            default_width_index = geometric_strategy.defaultWidthIdx or 0
         else:
-            default_image_width = list(
-                self.config.settings.get("default_image_widths")
-            )[0]
+            allowed_widths = list(self.config.settings.get("default_image_widths"))
+            default_width_index = 0
+        if allowed_widths:
+            reflecting_range_esd = gphl_workflow_model.reflecting_range_esd
+            if reflecting_range_esd:
+                # Pick allowed width nearest to target
+                target = MOSAICITY_TO_IMAGE_WIDTH * reflecting_range_esd
+                delta = 999.999
+                for val in allowed_widths:
+                    diff = abs(val - target)
+                    if diff < delta:
+                        delta = diff
+                        default_image_width = val
+            else:
+                # Take configured default
+                default_image_width = allowed_widths[default_width_index]
+        else:
+            # Should not happen, but if no allowed_widths ...
+            default_image_width = 0.1
 
         # get parameters and initial transmission/use_dose
         if gphl_workflow_model.automation_mode:
@@ -1558,7 +1668,8 @@ class GphlWorkflow(HardwareObject):
                     parameters.get("exposure_time") and parameters.get("image_width")
                 ):
                     raise ValueError(
-                        "exposure_time and image_width must be set when init_spot_dir is set"
+                        "exposure_time and image_width must be set "
+                        "when init_spot_dir is set"
                     )
                 new_dose = self.adjust_dose(parameters)["use_dose"]["value"]
             else:
@@ -1678,11 +1789,11 @@ class GphlWorkflow(HardwareObject):
         # Enqueue data collection
         if gphl_workflow_model.characterisation_done:
             # Data collection TODO: Use workflow info to distinguish
-            new_dcg_name = "GΦL Data Collection"
+            new_dcg_name = "GPhL Data Collection"
         elif wftype == "diffractcal":
-            new_dcg_name = "GΦL DiffractCal"
+            new_dcg_name = "GPhL DiffractCal"
         else:
-            new_dcg_name = "GΦL Characterisation"
+            new_dcg_name = "GPhL Characterisation"
         self.log.debug("setup_data_collection %s", new_dcg_name)
         new_dcg_model = queue_model_objects.TaskGroup()
         new_dcg_model.set_enabled(True)
@@ -1717,7 +1828,7 @@ class GphlWorkflow(HardwareObject):
         sweepSetting = sweepSettings[0]
 
         # Get current position
-        current_pos_dict = HWR.beamline.diffractometer.get_positions()
+        current_pos_dict = HWR.beamline.sample_view.get_positions()
         current_okp = tuple(current_pos_dict[role] for role in self.rotation_axes)
         current_xyz = tuple(current_pos_dict[role] for role in self.translation_axes)
 
@@ -2017,7 +2128,7 @@ class GphlWorkflow(HardwareObject):
         last_orientation = ()
         maxdev = -1
         snapshotted_rotation_ids = set()
-        scan_numbers = {}
+        # scan_numbers = {}
         for scan in scans:
             sweep = scan.sweep
             acq = queue_model_objects.Acquisition()
@@ -2097,16 +2208,23 @@ class GphlWorkflow(HardwareObject):
             path_template.run_number = int(ss0) if ss0 else 1
             path_template.start_num = acq_parameters.first_image
             path_template.num_files = acq_parameters.num_images
-            if (
-                path_template.suffix.endswith("h5")
-                and gphl_workflow_model.characterisation_done
-                and len(sweep.scans) > 1
-            ):
-                # Add scan number to prefix for interleaved hdf5 files (only)
-                # NBNB Temporary fix, pending solution to hdf5 interleaving problem
-                scan_numbers[prefix] = scan_no = scan_numbers.get(prefix, 0) + 1
-                prefix += "_s%s" % scan_no
+            # if (
+            #     path_template.suffix.endswith("h5")
+            #     and gphl_workflow_model.characterisation_done
+            #     and len(sweep.scans) > 1
+            # ):
+            #     # Add scan number to prefix for interleaved hdf5 files (only)
+            #     # NBNB Temporary fix, pending solution to hdf5 interleaving problem
+            #     scan_numbers[prefix] = scan_no = scan_numbers.get(prefix, 0) + 1
+            #     prefix += "_s%s" % scan_no
             path_template.base_prefix = prefix
+            logging.getLogger("HWR").info(
+                "Setting up sweep, image file name is %s",
+                path_template.get_image_file_name(),
+            )
+            logging.getLogger("HWR").debug(
+                "Path template contents: %s", (path_template.as_dict())
+            )
 
             key = (
                 path_template.base_prefix,
@@ -2203,9 +2321,9 @@ class GphlWorkflow(HardwareObject):
                 acq_parameters.num_images_per_trigger = acq_parameters.num_images
                 acq_parameters.num_images *= scan_count
                 # NB this assumes sweepOffset is the offset between starting points
-                acq_parameters.overlap = (
-                    acq_parameters.num_images_per_trigger * acq_parameters.osc_range
-                    - sweep_offset
+                acq_parameters.offset = (
+                    sweep_offset
+                    - acq_parameters.num_images_per_trigger * acq_parameters.osc_range
                 )
             data_collection = queue_model_objects.DataCollection([acq], crystal)
             # Workflow parameters for ICAT / external workflow
@@ -2224,10 +2342,10 @@ class GphlWorkflow(HardwareObject):
 
         # debug
         fmt = "--> %s: %s"
-        print("GPHL workflow. Collect with parameters:")
+        logging.getLogger("HWR").debug("GPHL workflow. Collect with parameters:")
         for item in gphl_workflow_model.parameter_summary().items():
-            print(fmt % item)
-        print(fmt % ("sweep_count", len(sweeps)))
+            logging.getLogger("HWR").debug(fmt % item)
+        logging.getLogger("HWR").debug(fmt % ("sweep_count", len(sweeps)))
 
         data_collection_entry = queue_manager.get_entry_with_model(
             self._data_collection_group
@@ -2393,10 +2511,9 @@ class GphlWorkflow(HardwareObject):
         solutions = choose_lattice.indexingSolutions
         indexing_format = choose_lattice.indexingFormat
         solutions_dict = OrderedDict()
-
         if indexing_format == "IDXREF":
             header = """  LATTICE-  BRAVAIS-   QUALITY  UNIT CELL CONSTANTS (ANGSTROEM & DEGREES)
- CHARACTER  LATTICE     OF FIT      a      b      c   alpha  beta gamma"""
+ CHARACTER  LATTICE     OF FIT      a      b      c   alpha  beta gamma"""  # noqa E501
 
             line_format = (
                 " %s  %2i        %s %12.1f    %6.1f %6.1f %6.1f %5.1f %5.1f %5.1f"
@@ -2464,7 +2581,7 @@ class GphlWorkflow(HardwareObject):
 
         if self._data_collection_group is None:
             gphl_workflow_model = self._queue_entry.get_data_model()
-            new_dcg_name = "GΦL Translational calibration"
+            new_dcg_name = "GPhL Translational calibration"
             new_dcg_model = queue_model_objects.TaskGroup()
             new_dcg_model.set_enabled(True)
             new_dcg_model.set_name(new_dcg_name)
@@ -2488,14 +2605,14 @@ class GphlWorkflow(HardwareObject):
                 ll0 = zoom_motor.get_predefined_positions_list()
                 if ll0:
                     logging.getLogger("user_level_log").info(
-                        "Sample re-centering now active - Zooming in."
+                        "Sample re-centring now active - Zooming in."
                     )
                     zoom_motor.moveToPosition(ll0[-1])
                 else:
                     self.log.warning("No predefined positions for zoom motor.")
             else:
                 logging.getLogger("user_level_log").info(
-                    "Sample re-centering now active - Zoom in before continuing."
+                    "Sample re-centring now active - Zoom in before continuing."
                 )
 
         settings = goniostatRotation.axisSettings.copy()
@@ -2577,7 +2694,7 @@ class GphlWorkflow(HardwareObject):
             summed_angle = 0.0
             for snapshot_index in range(number_of_snapshots):
                 if snapshot_index:
-                    HWR.beamline.diffractometer.move_omega_relative(90)
+                    HWR.beamline.diffractometer.omega.set_value_relative(90)
                     summed_angle += 90
                 snapshot_filename = filename_template % (
                     file_name_prefix,
@@ -2588,7 +2705,7 @@ class GphlWorkflow(HardwareObject):
                 self.log.debug("Centring snapshot stored at %s", snapshot_filename)
                 collect_hwobj._take_crystal_snapshot(snapshot_filename)
             if summed_angle:
-                HWR.beamline.diffractometer.move_omega_relative(-summed_angle)
+                HWR.beamline.diffractometer.omega.set_value_relative(-summed_angle)
 
     def execute_sample_centring(
         self, centring_entry, goniostatRotation, requestedRotationId=None
@@ -2649,10 +2766,15 @@ class GphlWorkflow(HardwareObject):
         )
         scan = self._key_to_scan.pop(key, None)
         if scan is None:
-            raise RuntimeError(
-                "No scan matching prefix: %s, run_number: %s, start_image_number: %s at end"
-                % key
-            )
+            experiment_type = collect_dict.get("experiment_type")
+            if experiment_type in ["Mesh", "Still", "Helical"]:
+                # This must be a centring event. Ignore
+                return
+            else:
+                raise RuntimeError(
+                    "No scan matching prefix: "
+                    "%s, run_number: %s, start_image_number: %s at start" % key
+                )
 
     def handle_collection_start(
         self, owner, blsampleid, barcode, location, collect_dict, osc_id
@@ -2668,10 +2790,15 @@ class GphlWorkflow(HardwareObject):
         )
         scan = self._key_to_scan.get(key)
         if scan is None:
-            raise RuntimeError(
-                "No scan matching prefix: %s, run_number: %s, start_image_number: %s at start"
-                % key
-            )
+            experiment_type = collect_dict.get("experiment_type")
+            if experiment_type in ["Mesh", "Still", "Helical"]:
+                # This must be a centring event. Ignore
+                return
+            else:
+                raise RuntimeError(
+                    "No scan matching prefix: "
+                    "%s, run_number: %s, start_image_number: %s at start" % key
+                )
 
         translation_settings = dict(
             (role, collect_dict["motors"].get(role)) for role in self.translation_axes
@@ -2683,13 +2810,14 @@ class GphlWorkflow(HardwareObject):
                 self._scan_id_to_translation_id[scan.id_] = self._latest_translation_id
             else:
                 # NBNB RECHECK!!!
-                # We must be in centring mode None: No real centring known, use calculated
+                # We must be in centring mode None:
+                # No real centring known, use calculated
                 self._scan_id_to_translation_id[scan.id_] = None
         else:
             # First scan in sweep (not first sweep)
             # We have recentred. Make new translation object
             translation_settings = dict(
-                (role, HWR.beamline.diffractometer.get_motor_positions().get(role))
+                (role, HWR.beamline.diffractometer.get_value_motors().get(role))
                 for role in self.translation_axes
             )
             translation = GphlMessages.GoniostatTranslation(
@@ -2721,14 +2849,16 @@ class GphlWorkflow(HardwareObject):
 
         Get resolution-dependent dose budget that gives intensity decay_limit%
         at the end of acquisition for reflections at resolution
-        assuming an increase in B factor of 1A^2/MGy
+        assuming an increase in B factor of 1A^2/MGy.
+        I/I0 = exp(-0.5 * 2 * 1.0A^2/MGy * dose / (resolution**2))
+        The factor of 2 comes because the intensity goes as the square of the amplitude
 
         """
         max_budget = maximum_dose_budget or self.config.settings.get(
             "maximum_dose_budget", 20
         )
         decay_limit = decay_limit or self.config.settings.get("decay_limit", 25)
-        result = 2 * resolution * resolution * math.log(100.0 / decay_limit)
+        result = resolution * resolution * math.log(100.0 / decay_limit)
         return min(result, max_budget) / relative_rad_sensitivity
 
     @staticmethod
@@ -2739,22 +2869,21 @@ class GphlWorkflow(HardwareObject):
         using averaging to calculate dose rates are felt to be ungeneric
 
         Args:
-            energy (Optional[float]): Beam energy in keV. Defaults to current beamline value
+            energy (Optional[float]): Beam energy in keV. Defaults to current value
 
         Returns:
             float: Maximum dose rate in MGy/s
         """
         energy = energy or HWR.beamline.energy.get_value()
         flux = HWR.beamline.flux
+        wfl = HWR.beamline.gphl_workflow
         if flux:
             flux_density = flux.get_average_flux_density(transmission=100.0)
             if flux_density:
-                crystal_thickness = HWR.beamline.gphl_workflow._queue_entry.get_data_model().crystal_thickness
+                crystal_thickness = wfl._queue_entry.get_data_model().crystal_thickness
                 if crystal_thickness:
                     beam_dim = (
-                        HWR.beamline.beam.get_beam_size()[
-                            HWR.beamline.gphl_workflow.rotation_axis_index()
-                        ]
+                        HWR.beamline.beam.get_beam_size()[wfl.rotation_axis_index()]
                         * 1000.0
                     )
                     # NBNB TODO beam sizes seem to come in mm. Units nowhere defined.
@@ -2793,7 +2922,7 @@ class GphlWorkflow(HardwareObject):
         )
         serial = 0
         if sample_dir and os.path.isdir(sample_dir):
-            for path, dirnames, filenames in sorted(os.walk(sample_dir)):
+            for path, dirnames, filenames in sorted(os.walk(sample_dir)):  # noqa B007
                 if crystal_file_name in filenames:
                     data = {}
                     sample_name = os.path.basename(path)
@@ -2854,7 +2983,7 @@ class GphlWorkflow(HardwareObject):
                     result.append(data)
         return result
 
-    def get_emulation_sample_dir(self, sample_name=None):
+    def get_emulation_sample_dir(self, sample_name=None) -> str:
         """If sample is a test data set for emulation, get test data directory
         Args:
          sample_name Optional[str]:
@@ -2893,7 +3022,7 @@ class GphlWorkflow(HardwareObject):
                 raise ValueError(
                     "Emulator crystal data file %s does not exist" % crystal_file
                 )
-            # in spite of the simcal_crystal_list name this returns an OrderdDict
+            # in spite of the simcal_crystal_list name this returns an OrderedDict
             crystal_data = f90nml.read(crystal_file)["simcal_crystal_list"]
             if isinstance(crystal_data, list):
                 crystal_data = crystal_data[0]
@@ -2927,9 +3056,13 @@ class GphlWorkflow(HardwareObject):
                     update_dict = self.update_space_group(parameters)
                 elif instruction == "reffiles":
                     update_dict = self.update_reference_files(parameters)
-            except:
+                elif instruction == "processing_macro":
+                    update_dict = self.update_processing_macro(parameters)
+                elif instruction == "processing_macro_url":
+                    update_dict = self.update_processing_macro_url(parameters)
+            except Exception:
                 self.log.error(
-                    "Error in GΦL parameter update for %s, Continuing ...",
+                    "Error in GPhL parameter update for %s, Continuing ...",
                     instruction,
                 )
             finally:
@@ -2974,9 +3107,9 @@ class GphlWorkflow(HardwareObject):
                     "transmission",
                 ):
                     update_dict = self.adjust_dose(parameters)
-            except:
+            except Exception:
                 self.log.error(
-                    "Error in GΦL parameter update for %s, Continuing ...",
+                    "Error in GPhL parameter update for %s, Continuing ...",
                     instruction,
                 )
             finally:
@@ -3116,6 +3249,25 @@ class GphlWorkflow(HardwareObject):
         }
         return result
 
+    def update_processing_macro_url(self, values):
+        value = values.get("processing_macro_url", "").strip()
+        if value:
+            result = {
+                "processing_macro_url": {
+                    "invalidated": value and not validate_url(value)
+                },
+                "processing_macro": {"value": SPECIFY_URL},
+            }
+            return result
+        return {}
+
+    def update_processing_macro(self, values):
+        value = values.get("processing_macro", "").strip()
+        if value != SPECIFY_URL:
+            result = {"processing_macro_url": {"value": "", "invalidated": False}}
+            return result
+        return {}
+
     def adjust_transmission(self, values):
         """When use_dose changes, update transmission and/or exposure_time
         In parameter popup"""
@@ -3191,12 +3343,38 @@ class GphlWorkflow(HardwareObject):
                     result["dose_budget"] = {"highlight": "OK"}
         return result
 
+    def derive_maximum_chi(self) -> float | None:
+        """Give maximum chi value (in degrees) derived from kappa motor limits
+        and rotation axis directions"""
+        margin = 0.1  # safety margin in degrees, to avoid overrunning kappa limit
+        omega_axis = self.rotation_axes.get("phi")
+        kappa_axis = self.rotation_axes.get("kappa")
+        # First make sure we have a kappa axis, just in case
+        if omega_axis and kappa_axis:
+            omega_axis = numpy.array(omega_axis)
+            omega_axis /= numpy.linalg.norm(omega_axis)
+            kappa_axis = numpy.array(kappa_axis)
+            kappa_axis /= numpy.linalg.norm(kappa_axis)
+            cos_alpha = omega_axis.dot(kappa_axis)
+            result = 2 * math.acos(cos_alpha)
+            kappa_limits = HWR.beamline.diffractometer.kappa.get_limits()
+            if None not in kappa_limits:
+                kappa_max = max(kappa_limits)
+                if kappa_max and kappa_max < 180:
+                    kappa_max = math.radians(kappa_max)
+                    result = math.acos(
+                        1 + (1 - cos_alpha**2) * (math.cos(kappa_max) - 1)
+                    )
+            return math.degrees(result) - margin
+        else:
+            return None
+
 
 def validate_url(value: str) -> bool:
     """Validate url string"""
     tpl = urlparse(value)
     scheme = tpl.scheme
-    if not tpl.path.startswith("/"):  # noqa: SIM114
+    if len(tpl.path) < 2 or not tpl.path.startswith("/"):  # noqa: SIM114
         return False
     elif tpl.query or tpl.fragment or tpl.username or tpl.password:
         return False

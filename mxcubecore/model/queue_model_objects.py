@@ -1197,7 +1197,7 @@ class XRFSpectrumResult(object):
         self.mca_config = None
 
 
-class XrayCentering(TaskNode):
+class XrayCentring(TaskNode):
     def __init__(self, ref_data_collection=None, crystal=None):
         TaskNode.__init__(self)
 
@@ -1214,7 +1214,7 @@ class XrayCentering(TaskNode):
         self.line_collection.set_experiment_type(
             queue_model_enumerables.EXPERIMENT_TYPE.HELICAL
         )
-        self.line_collection.run_online_processing = "XrayCentering"
+        self.line_collection.run_online_processing = "XrayCentring"
         self.line_collection.grid = None
 
         acq_two = Acquisition()
@@ -1340,7 +1340,7 @@ class XrayCentring2(TaskNode):
 
 
 class SampleCentring(TaskNode):
-    """Manual 3 click centering
+    """Manual 3 click centring
 
     kappa and kappa_phi settings are applied first, and assume that the
     beamline does have axes with exactly these names
@@ -1404,7 +1404,7 @@ class SampleCentring(TaskNode):
 
 
 class OpticalCentring(TaskNode):
-    """Optical automatic centering with lucid"""
+    """Optical automatic centring with lucid"""
 
     def __init__(self, user_confirms=False):
         TaskNode.__init__(self)
@@ -1686,7 +1686,7 @@ class AcquisitionParameters(object):
         self.osc_start = float()
         self.osc_range = float()
         self.osc_total_range = float()
-        self.overlap = float()
+        self.offset = float()
         self.kappa = float()
         self.kappa_phi = float()
         self.exp_time = float()
@@ -1737,7 +1737,7 @@ class AcquisitionParameters(object):
             "osc_start": self.osc_start,
             "osc_range": self.osc_range,
             "osc_total_range": self.osc_total_range,
-            "overlap": self.overlap,
+            "offset": self.offset,
             "kappa": self.kappa,
             "kappa_phi": self.kappa_phi,
             "exp_time": self.exp_time,
@@ -1992,6 +1992,7 @@ class GphlWorkflow(TaskNode):
         self.strategy_variant = None  # from 'strategy' Used for acquisition
         self.strategy_options = {}
         self.relative_rad_sensitivity = 1.0
+        self.processing_macro = None
         # Directory containing SPOT.XDS file
         # For cases where characterisation and XDS processing are done
         # before workflow is started
@@ -2005,6 +2006,7 @@ class GphlWorkflow(TaskNode):
         self.transmission = 0.0
         self.repetition_count = 1
         self.snapshot_count = 2
+        self.reflecting_range_esd = None
         self.recentring_mode = "sweep"
         self.reference_reflection_files = []
 
@@ -2102,6 +2104,8 @@ class GphlWorkflow(TaskNode):
         use_cell_for_processing=None,
         crystal_thickness=None,
         reference_reflection_files=None,
+        processing_macro=None,
+        processing_macro_url=None,
         **unused,
     ):
         """
@@ -2118,6 +2122,8 @@ class GphlWorkflow(TaskNode):
         :param use_cell_for_processing (bool):
         :param crystal_thickness (float):
         :param reference_reflection_files (list(str)):
+        :param processing_macro (str)
+        :param processing_macro_url (str)
         :param unused (dict):
         :return (None):
         """
@@ -2210,11 +2216,15 @@ class GphlWorkflow(TaskNode):
                 resolution, orgxy=orgxy, Distance=distance
             )
 
+        maximum_chi = settings["maximum_chi"]
+        maximum_chi_from_limits = HWR.beamline.gphl_workflow.derive_maximum_chi()
+        if maximum_chi_from_limits:
+            maximum_chi = min(maximum_chi, maximum_chi_from_limits)
         self.strategy_options = {
             "strategy_type": self.strategy_type,
             "angular_tolerance": settings["angular_tolerance"],
             "clip_kappa": settings["angular_tolerance"],
-            "maximum_chi": settings["maximum_chi"],
+            "maximum_chi": maximum_chi,
         }
         for tag in ("allow_duplicate_orientations", "delphi_block", "stratcal_step"):
             if tag in settings:
@@ -2246,6 +2256,12 @@ class GphlWorkflow(TaskNode):
             self.use_cell_for_processing = use_cell_for_processing
         if reference_reflection_files:
             self.reference_reflection_files = list(reference_reflection_files)
+
+        # Processing macro
+        if processing_macro:
+            self.processing_macro = "macro:" + processing_macro
+        elif processing_macro_url:
+            self.processing_macro = processing_macro_url
 
     def set_pre_acquisition_params(
         self,
@@ -2339,14 +2355,16 @@ class GphlWorkflow(TaskNode):
             else:
                 print("WARNING no GPHL_TEST_INPUT found. test using default values")
 
+        #  strategy_name may be passed in either as such (Qt branch, unattended mode)
+        # Or as the label (web mode). The latter may have the prefix "GPhL "
+        strategy_name = params.get("strategy_name") or params["label"]
+        strategy_name = strategy_name.replace("GPhL ", "")
         # Set attributes directly from params
         self.strategy_settings = HWR.beamline.gphl_workflow.workflow_strategies.get(
-            params["strategy_name"]
+            strategy_name
         )
         if not self.strategy_settings:
-            raise ValueError(
-                "No GΦL workflow strategy named %s found" % params["strategy_name"]
-            )
+            raise ValueError("No GPhL workflow strategy named %s found" % strategy_name)
 
         self.shape = params.get("shape", "")
         for tag in (
@@ -2428,6 +2446,11 @@ class GphlWorkflow(TaskNode):
             self.cell_parameters = tpl
         self.protein_acronym = crystal.protein_acronym
         self.space_group = self.input_space_group = crystal.space_group
+        use_cell_for_processing = False
+        if self.input_space_group:
+            # Only set use_cell_for_processing to True if spacegroup is set
+            use_cell_for_processing = params.pop("use_cell_for_processing", False)
+        self.use_cell_for_processing = use_cell_for_processing
 
         # Set to current wavelength for now - nothing else available
         wavelength = HWR.beamline.energy.get_wavelength()
@@ -2490,7 +2513,7 @@ class GphlWorkflow(TaskNode):
 
     @property
     def wfname(self):
-        """ "Workflow full name, e.g. "GΦL Diffractometer calibration" """
+        """ "Workflow full name, e.g. "GPhL Diffractometer calibration" """
         return self.strategy_settings["wfname"]
 
     @property
@@ -2663,7 +2686,7 @@ def to_collect_dict(data_collection, sample, centred_pos=None):
                                     'phiStart': 0.0,
                                     'start_image_number': 1,
                                     'number_of_images': 1,
-                                    'overlap': 0.0,
+                                    'offset': 0.0,
                                     'start': 0.0,
                                     'range': 1.0,
                                     'number_of_passes': 1}],
@@ -2713,7 +2736,7 @@ def to_collect_dict(data_collection, sample, centred_pos=None):
             "residues": proc_params.num_residues,
             "dark": acq_params.take_dark_current,
             "detector_distance": acq_params.detector_distance,
-            "resolution": {"upper": acq_params.resolution or 0.0},
+            "resolution": acq_params.resolution or None,
             "transmission": acq_params.transmission,
             "energy": acq_params.energy,
             "oscillation_sequence": [
@@ -2723,7 +2746,7 @@ def to_collect_dict(data_collection, sample, centred_pos=None):
                     "phiStart": acq_params.kappa_phi,
                     "start_image_number": acq_params.first_image,
                     "number_of_images": acq_params.num_images,
-                    "overlap": acq_params.overlap,
+                    "offset": acq_params.offset,
                     "start": acq_params.osc_start,
                     "range": acq_params.osc_range,
                     "number_of_passes": acq_params.num_passes,
@@ -2750,17 +2773,6 @@ def to_collect_dict(data_collection, sample, centred_pos=None):
         }
     ]
 
-    # NBNB HACK. These start life as default values, and you do NOT want to keep
-    # resetting the beamline to the current value,
-    # as this causes unnecessary hardware activities
-    # So remove them altogether if the value is (was explicitly set to)  None or 0
-    dd = result[0]
-    for tag in ("detector_distance", "energy", "transmission"):
-        if tag in dd and not dd[tag]:
-            del dd[tag]
-    resolution = dd.get("resolution")
-    if resolution is not None and not resolution.get("upper"):
-        del dd["resolution"]
     return result
 
 

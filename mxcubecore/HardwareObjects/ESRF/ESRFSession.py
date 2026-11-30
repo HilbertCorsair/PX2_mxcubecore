@@ -1,7 +1,7 @@
 import glob
-import logging
 import os
 import time
+from pathlib import Path
 from typing import Tuple
 
 from mxcubecore import HardwareRepository as HWR
@@ -17,16 +17,27 @@ class ESRFSession(Session.Session):
         Session.Session.init(self)
         self._use_acronym = self.get_property("use_acronym", True)
 
-        archive_base_directory = self["file_info"].get_property(
-            "archive_base_directory"
-        )
-        if archive_base_directory:
-            archive_folder = os.path.join(
-                self["file_info"].get_property("archive_folder"), time.strftime("%Y")
-            )
-            queue_model_objects.PathTemplate.set_archive_path(
-                archive_base_directory, archive_folder
-            )
+        try:
+            archive_base_directory = self.config.file_info.get("archive_base_directory")
+            if archive_base_directory:
+                archive_folder = os.path.join(
+                    self.config.file_info.get("archive_folder"), time.strftime("%Y")
+                )
+                queue_model_objects.PathTemplate.set_archive_path(
+                    archive_base_directory, archive_folder
+                )
+        except AttributeError:
+            self.log.error("file_info not configured")
+
+    def set_endstation_name(self, name: str) -> None:
+        name = name.lower().replace("-", "")
+        name = {
+            "id231": "id23eh1",
+            "id232": "id23eh2",
+        }.get(name, name)
+
+        self.log.info(f"Setting end-station name to {name}")
+        self._endstation_name = name
 
     def get_full_paths(self, subdir: str, tag: str) -> Tuple[str, str]:
         """
@@ -43,12 +54,7 @@ class ESRFSession(Session.Session):
 
         :returns: Tuple with the full path to image and processed data
         """
-        subdir = self._sanitize_subdir(subdir).resolve()
-
-        if not subdir.is_relative_to(self.get_base_image_directory()):
-            error_message = "Invalid subdirectory"
-            logging.getLogger("user_level_log").error(error_message)
-            raise PermissionError(error_message)
+        subdir = Path(self._sanitize_subdir(subdir))
 
         folders = glob.glob(
             os.path.join(self.get_base_image_directory(), subdir) + "/run*"
@@ -78,11 +84,6 @@ class ESRFSession(Session.Session):
         full_path = os.path.join(
             self.get_base_image_directory(), subdir, f"run_{run_num:02d}_{tag}/"
         )
-
-        if not subdir.is_relative_to(self.get_base_process_directory()):
-            error_message = "Invalid subdirectory"
-            logging.getLogger("user_level_log").error(error_message)
-            raise PermissionError(error_message)
 
         process_path = os.path.join(
             self.get_base_process_directory(), subdir, f"run_{run_num:02d}_{tag}/"

@@ -338,7 +338,7 @@ class P11NanoDiff(GenericDiffractometer):
                 # if 3 click centring move -180. well. dont, in principle the calculated
                 # centred positions include omega to initial position
                 pass
-                # if not self.in_plate_mode():
+                # if not self.in_plate_mode:
                 #    self.log.debug("Centring finished. Moving omega back to initial position")
                 #    self.motor_hwobj_dict['phi'].set_value_relative(-180, timeout=None)
                 #    self.log.debug("         Moving omega done")
@@ -373,7 +373,7 @@ class P11NanoDiff(GenericDiffractometer):
         centringy_direction=1.0,
     ):
         """Automatic centring procedure"""
-        self.log.debug("** Autocentering with murko is started **")
+        self.log.debug("** Autocentring with murko is started **")
 
         self.current_centring_method == GenericDiffractometer.CENTRING_METHOD_AUTO
         logging.getLogger("user_level_log").info("Starting AI centring")

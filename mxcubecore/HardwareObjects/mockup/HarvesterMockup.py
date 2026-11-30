@@ -63,6 +63,8 @@ class HarvesterMockup(HardwareObject):
     def init(self):
         """Init"""
         self.exporter_addr = self.get_property("exporter_address")
+        self.crims_upload_url = self.get_property("crims_upload_url")
+        self.crims_upload_key = self.get_property("crims_upload_key")
 
     def set_calibration_state(self, state):
         """Set Calibration state
@@ -453,7 +455,7 @@ class HarvesterMockup(HardwareObject):
         # return self._execute_cmd_exporter("getNbRemainingPins", command=True)
         return 1
 
-    def get_offsets_for_sample_centering(self):
+    def get_offsets_for_sample_centring(self):
         pin_to_beam = tuple(self.get_calibrated_pin_offset())
 
         sample_drift_x = float(self.get_last_sample_drift_offset_x())

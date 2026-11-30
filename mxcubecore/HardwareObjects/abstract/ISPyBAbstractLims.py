@@ -5,11 +5,21 @@ from typing import List
 import gevent
 
 from mxcubecore import HardwareRepository as HWR
-from mxcubecore.HardwareObjects.abstract.AbstractLims import AbstractLims
+from mxcubecore.HardwareObjects.abstract.AbstractLims import (
+    AbstractLims,
+    LimsMetadataUploadError,
+)
 from mxcubecore.HardwareObjects.abstract.ISPyBDataAdapter import ISPyBDataAdapter
 from mxcubecore.model.lims_session import (
     Lims,
 )
+
+# Keys only used by ICATLIMS, not accepted by ISPyB
+ICAT_ONLY_KEYS = ("sample_reference",)
+
+
+def _without_icat_keys(params: dict) -> dict:
+    return {key: val for key, val in params.items() if key not in ICAT_ONLY_KEYS}
 
 
 class ISPyBAbstractLIMS(AbstractLims):
@@ -154,11 +164,14 @@ class ISPyBAbstractLIMS(AbstractLims):
         return self._update_data_collection(mx_collection)
 
     def finalize_data_collection(self, mx_collection):
-        # Also upload the same data to icat if icat_client is available
-        if self.icat_client:
-            self.icat_client.store_data_collection(mx_collection)
+        try:
+            # Also upload the same data to icat if icat_client is available
+            if self.icat_client:
+                self.icat_client.store_data_collection(mx_collection)
 
-        return self._update_data_collection(mx_collection)
+            return self._update_data_collection(mx_collection)
+        except Exception as e:
+            raise LimsMetadataUploadError(str(e)) from e
 
     def _store_data_collection(self, mx_collection, bl_config=None):
         return self.adapter.store_data_collection(mx_collection, bl_config)
@@ -205,7 +218,7 @@ class ISPyBAbstractLIMS(AbstractLims):
         return session_manager
 
     def store_energy_scan(self, energyscan_dict):
-        return self.adapter.store_energy_scan(energyscan_dict)
+        return self.adapter.store_energy_scan(_without_icat_keys(energyscan_dict))
 
     def associate_bl_sample_and_energy_scan(self, entry_dict):
         return self.adapter.associate_bl_sample_and_energy_scan(entry_dict)
@@ -217,7 +230,7 @@ class ISPyBAbstractLIMS(AbstractLims):
         return self.adapter.get_session(session_id)
 
     def store_xfe_spectrum(self, xfespectrum_dict):
-        return self.adapter.store_xfe_spectrum(xfespectrum_dict)
+        return self.adapter.store_xfe_spectrum(_without_icat_keys(xfespectrum_dict))
 
     def is_connected(self):
         return self.login_ok

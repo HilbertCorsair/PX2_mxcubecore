@@ -309,7 +309,6 @@ class GenericDiffractometer(HardwareObject):
         self.fast_shutter_is_open = None
         self.centring_status = {"valid": False}
         self.centring_time = 0
-        self.user_confirms_centring = None
         self.user_clicked_event = None
         self.automatic_centring_try_count = 1
         self.omega_reference_par = None
@@ -333,7 +332,6 @@ class GenericDiffractometer(HardwareObject):
         # Internal values -----------------------------------------------------
         self.ready_event = gevent.event.Event()
         self.user_clicked_event = gevent.event.AsyncResult()
-        self.user_confirms_centring = True
 
         self.beamstop = self.get_object_by_role("beamstop")
         self.aperture = self.get_object_by_role("aperture")
@@ -688,19 +686,13 @@ class GenericDiffractometer(HardwareObject):
         self.wait_device_ready(timeout)
         self.ready_event.set()
 
+    @property
     def in_plate_mode(self):
         """Returns True if diffractometer in plate mod
 
         :returns: boolean
         """
         return self.head_type == GenericDiffractometer.HEAD_TYPE_PLATE
-
-    def get_head_type(self):
-        """Returns head type
-
-        :returns: string
-        """
-        return self.head_type
 
     def use_sample_changer(self):
         """Returns True if sample changer is in use
@@ -1006,7 +998,7 @@ class GenericDiffractometer(HardwareObject):
                 # if 3 click centring move -180. well. dont, in principle the calculated
                 # centred positions include omega to initial position
                 pass
-                # if not self.in_plate_mode():
+                # if not self.in_plate_mode:
                 #    self.log.debug("Centring finished. Moving omega back to initial position")
                 #    self.motor_hwobj_dict['phi'].set_value_relative(-180, timeout=None)
                 #    self.log.debug("         Moving omega done")
@@ -1198,7 +1190,7 @@ class GenericDiffractometer(HardwareObject):
         if "motors" not in centring_status:
             centring_status["motors"] = self.get_positions()
         self.emit("centringAccepted", (True, centring_status))
-        self.emit("fsmConditionChanged", "centering_position_accepted", True)
+        self.emit("fsmConditionChanged", "centring_position_accepted", True)
 
     def reject_centring(self):
         if self.current_centring_procedure:
@@ -1206,7 +1198,7 @@ class GenericDiffractometer(HardwareObject):
         self.centring_status = {"valid": False}
         self.emit_progress_message("")
         self.emit("centringAccepted", (False, self.get_centring_status()))
-        self.emit("fsmConditionChanged", "centering_position_accepted", False)
+        self.emit("fsmConditionChanged", "centring_position_accepted", False)
 
     def emit_centring_started(self, method):
         self.current_centring_method = method
@@ -1475,7 +1467,7 @@ class GenericDiffractometer(HardwareObject):
                     _f.write(json.dumps(data, indent=4))
 
     def set_chip_layout(self, layout_name: str) -> bool:
-        data = self.get_head_configuration().dict()
+        data = self.get_head_configuration().model_dump()
         data["current"] = layout_name
         self.set_head_configuration(json.dumps(data))
         return True

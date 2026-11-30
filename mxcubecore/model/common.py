@@ -1,10 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import (
-    BaseModel,
-    Field,
-)
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CommonCollectionParamters(BaseModel):
@@ -19,18 +16,16 @@ class PathParameters(BaseModel):
     subdir: str
     experiment_name: Optional[str]
 
-    class Config:
-        extra = "ignore"
+    model_config = ConfigDict(extra="ignore")
 
 
 class LegacyParameters(BaseModel):
     take_dark_current: int
     inverse_beam: bool
     num_passes: int
-    overlap: float
+    offset: float
 
-    class Config:
-        extra = "ignore"
+    model_config = ConfigDict(extra="ignore")
 
 
 class StandardCollectionParameters(BaseModel):
@@ -48,8 +43,7 @@ class StandardCollectionParameters(BaseModel):
     selection: list = Field([])
     shape: str = ""
 
-    class Config:
-        extra = "ignore"
+    model_config = ConfigDict(extra="ignore")
 
 
 class BeamlineParameters(BaseModel):

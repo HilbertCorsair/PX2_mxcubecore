@@ -30,6 +30,7 @@ Example xml file:
 </object>
 """
 
+import logging
 from enum import Enum
 
 from gevent import (
@@ -56,6 +57,7 @@ class ExporterNState(AbstractNState):
         self.value_channel = None
         self.state_channel = None
         self.use_value_as_state = None
+        self._disabled = False
 
     def init(self):
         """Initialise the device"""
@@ -90,6 +92,12 @@ class ExporterNState(AbstractNState):
 
         self.state_channel.connect_signal("update", self._update_state)
         self.update_state()
+
+    def disable(self):
+        self._disabled = True
+
+    def enable(self):
+        self._disabled = False
 
     def _wait_hardware(self, value, timeout=None):
         """Wait timeout seconds till hardware in place.
@@ -157,6 +165,20 @@ class ExporterNState(AbstractNState):
         Args:
             value (str, int, float or enum): Value to be set.
         """
+
+        # Soft interlock for Microdiff DataCollection phase, prevents
+        # moving backlight IN during data collection
+        self.get_property("value_channel_name")
+
+        if self._disabled:
+            logging.getLogger("user_level_log").exception(
+                (
+                    "MicroDiff: MXCuBE Soft interlock, cannot move backlight while in"
+                    " DataCollection phase"
+                )
+            )
+            return
+
         # NB Workaround because diffractomer does not send event on
         # change of actuators (light, scintillator, cryostream...)
         self.update_state(self.STATES.BUSY)

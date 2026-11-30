@@ -59,7 +59,6 @@ class MiniDiff(HardwareObject):
         self.pixelsPerMmY = None
         self.pixelsPerMmZ = None
         self.centredTime = 0
-        self.user_confirms_centring = True
         self.do_centring = True
         self.chiAngle = 0.0
 
@@ -88,7 +87,7 @@ class MiniDiff(HardwareObject):
         )
 
         sample_centring.NUM_CENTRING_ROUNDS = self.get_property(
-            "num_centering_rounds", 1
+            "num_centring_rounds", 1
         )
 
         self.cancel_centring_methods = {}
@@ -396,6 +395,7 @@ class MiniDiff(HardwareObject):
             and HWR.beamline.sample_view.camera is not None
         )
 
+    @property
     def in_plate_mode(self):
         return False
 
@@ -597,25 +597,25 @@ class MiniDiff(HardwareObject):
                 time.sleep(0.5)
                 self.wait_ready(60)
                 self.log.info("Using MD script for sample centring")
-                self.run_script("sample_centering")
+                self.run_script("sample_centring")
                 time.sleep(0.5)
                 self.wait_ready(120)
 
-                # if the centering fails move to the next sample
+                # if the centring fails move to the next sample
                 try:
-                    res_centering = self.get_last_task_info()
+                    res_centring = self.get_last_task_info()
                     if (
-                        res_centering[0].endswith("sample_centering.java")
-                        and res_centering[6] == "-1"
+                        res_centring[0].endswith("sample_centring.java")
+                        and res_centring[6] == "-1"
                     ):
                         self.log.exception("MiniDiff: problem while centring")
                         self.emitCentringFailed()
                     else:
                         self.log.info(
-                            "MiniDiff: centring went fine with %s" % str(res_centering)
+                            "MiniDiff: centring went fine with %s" % str(res_centring)
                         )
                 except:
-                    self.log.exception("MD script for sample centering had a problem")
+                    self.log.exception("MD script for sample centring had a problem")
 
         except KeyError as diag:
             self.log.error("MiniDiff: unknown centring method (%s)" % str(diag))
@@ -1046,7 +1046,7 @@ class MiniDiff(HardwareObject):
             )
             HWR.beamline.sample_view.save_snapshot(path=image_path)
             # do not move 90 degrees if not needed
-            if not self.in_plate_mode() and snapshot_index < len(image_path_list) - 1:
+            if not self.in_plate_mode and snapshot_index < len(image_path_list) - 1:
                 self.phiMotor.set_value_relative(90, timeout=5)
 
     def snapshotsDone(self, snapshotsProcedure):
@@ -1107,7 +1107,7 @@ class MiniDiff(HardwareObject):
                 _f.write(json.dumps(data, indent=4))
 
     def set_chip_layout(self, layout_name: str) -> True:
-        data = self.get_head_configuration().dict()
+        data = self.get_head_configuration().model_dump()
         data["current"] = layout_name
         self.set_head_configuration(json.dumps(data))
 

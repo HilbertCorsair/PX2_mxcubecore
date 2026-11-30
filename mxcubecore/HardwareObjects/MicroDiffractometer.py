@@ -20,11 +20,14 @@
 
 """Micro Diffractometer implementation of the AbstractDiffractometer class."""
 
+import time
+
 from gevent import Timeout, sleep
 
 from mxcubecore import HardwareRepository as HWR
 from mxcubecore.Command.Exporter import Exporter
 from mxcubecore.Command.exporter.ExporterStates import ExporterStates
+from mxcubecore.HardwareObjects import sample_centring
 from mxcubecore.HardwareObjects.abstract.AbstractDiffractometer import (
     AbstractDiffractometer,
     DiffractometerConstraint,
@@ -45,11 +48,10 @@ class MicroDiffractometer(AbstractDiffractometer):
 
     def init(self):
         """Initialise the device"""
-        super().init()
         exporter_address = self.get_property("exporter_address")
         _host, _port = exporter_address.split(":")
         self._exporter = Exporter(_host, int(_port))
-        self.head_type = self._get_head_type
+        self.head_type = self._head_type
 
         # add the custom commands
         for nam, cmd in self.get_property("commands").items():
@@ -69,6 +71,8 @@ class MicroDiffractometer(AbstractDiffractometer):
             }
             setattr(self, nam, self.add_channel(_attr, attr))
 
+        super().init()
+
         self.update_state()
 
         # we must have global_state and phase_channel channels configured
@@ -78,9 +82,29 @@ class MicroDiffractometer(AbstractDiffractometer):
         except AttributeError:
             self.log.exception("global_state and phase_channel not configured!")
 
+        sample_centring.NUM_CENTRING_ROUNDS = self.get_property(
+            "num_centring_rounds", 1
+        )
+
     def abort(self):
         """Immediately terminate action."""
         self._exporter.execute("abort")
+
+    def use_position_for_calibration(self, data: dict) -> bool:
+        """Use fiducial positions to callibrate the chip.
+        Args:
+            data: fiducial positions {p1: [x1, y1, z1], p2: [x2, y2, z2], ...}
+        """
+        for _d in data:
+            if len(data[_d]) > 0:
+                x, y, z = data[_d]
+                self.log.info(f"Setting fiducial {_d} to: ({x}, {y}, {z})")
+                res = self.add_ssx_chip_calibration_fiducial(x, y, z)
+
+        self.start_ssx_all_block_calibration()
+
+        res = 1
+        return res == 1
 
     @property
     def _get_hwstate(self) -> str:
@@ -133,8 +157,12 @@ class MicroDiffractometer(AbstractDiffractometer):
         """Wait timeout seconds until status is ready.
 
         Args:
-            Timeout [s]. None means infinite timeout.
+            timeout: optional - timeout [s],
+                     if timeout = 0: return at once and do not wait,
+                     if timeout is None: wait forever (default).
         """
+        if timeout == 0:
+            return
         with Timeout(timeout, RuntimeError("Timeout waiting for status ready")):
             while not self._ready:
                 sleep(0.5)
@@ -165,10 +193,10 @@ class MicroDiffractometer(AbstractDiffractometer):
             cmd = ""
             for role, pos in motors_positions_dict.items():
                 name = self.motors_hwobj_dict[role].actuator_name
-                cmd += f"{name}={pos:0.3f};"
+                if pos is not None:
+                    cmd += f"{name}={pos:0.3f};"
             self._exporter.execute("startSimultaneousMoveMotors", (cmd,))
-            if timeout != 0:
-                self.wait_status_ready(timeout)
+            self.wait_status_ready(timeout)
             self.update_state()
 
     def get_value_motors(self, motors_list: [list | None] = None) -> dict[str, float]:
@@ -211,7 +239,7 @@ class MicroDiffractometer(AbstractDiffractometer):
         return motors_dict
 
     @property
-    def _get_head_type(self) -> DiffractometerHead:
+    def _head_type(self) -> DiffractometerHead:
         """Get the head type."""
         try:
             self.head_type = DiffractometerHead(
@@ -250,7 +278,7 @@ class MicroDiffractometer(AbstractDiffractometer):
             self.run_custom_script(script)
         else:
             self._exporter.execute("startSetPhase", (value.value,))
-        self.wait_status_ready(timeout=200)
+        self.wait_status_ready(timeout=600)
 
     def get_phase(self) -> DiffractometerPhase:
         """Get the current phase."""
@@ -290,10 +318,14 @@ class MicroDiffractometer(AbstractDiffractometer):
         """
         if self.in_plate_mode:
             scan_speed = abs(end - start) / exptime
-            llim, hlim = map(
-                float,
-                self._exporter.execute("getOmegaMotorDynamicScanLimits", (scan_speed,)),
-            )
+            try:
+                ret = self.scan_limits(scan_speed)
+            except Exception as err:
+                msg = f"Cannor check the scan limits: {err}"
+                self.log.error(msg)
+                raise ValueError(msg) from err
+
+            llim, hlim = map(float, ret)
             if start < llim:
                 msg = f"Scan start below the allowed value {llim}"
                 raise ValueError(msg)
@@ -361,15 +393,21 @@ class MicroDiffractometer(AbstractDiffractometer):
         """
         # check the scan limits
         self.check_scan_limits(start, end, exptime)
+
         if not self.get_property("md_set_number_of_frames"):
             number_of_images = 1
-
         self._exporter.write_property("ScanNumberOfFrames", number_of_images)
 
         scan_params = f"{start:0.3f}\t{(end - start):0.3f}\t{exptime:0.3f}\t"
-        for name in ["phiy", "phiz", "sampx", "sampy"]:
+
+        if self.head_orientation == "vertical":
+            _order = ["phiz", "phiy", "sampx", "sampy"]
+        if self.head_orientation == "horizontal":
+            _order = ["phiy", "phiz", "sampx", "sampy"]
+
+        for name in _order:
             scan_params += f"{motors_pos['1'][name]:0.3f}\t"
-        for name in ["phiy", "phiz", "sampx", "sampy"]:
+        for name in _order:
             scan_params += f"{motors_pos['2'][name]:0.3f}\t"
 
         self._exporter.execute("startScan4DEx", (scan_params,))
@@ -418,10 +456,16 @@ class MicroDiffractometer(AbstractDiffractometer):
         self.set_value_motors(grid_centre, simultaneous=True, timeout=timeout)
 
         scan_params = f"{(end - start):0.3f}\t"
-        scan_params += f"{-mesh_range['horizontal_range']:0.3f}\t"
-        scan_params += f"{mesh_range['vertical_range']:0.3f}\t"
+        if self.head_orientation == "vertical":
+            scan_params += f"{mesh_range['vertical_range']:0.3f}\t"
+            scan_params += f"{-mesh_range['horizontal_range']:0.3f}\t"
+            _order = ["phiz", "phiy", "sampx", "sampy"]
+        if self.head_orientation == "horizontal":
+            scan_params += f"{-mesh_range['horizontal_range']:0.3f}\t"
+            scan_params += f"{mesh_range['vertical_range']:0.3f}\t"
+            _order = ["phiy", "phiz", "sampx", "sampy"]
         scan_params += f"{start:0.3f}\t"
-        for name in ["phiy", "phiz", "sampx", "sampy"]:
+        for name in _order:
             for key, val in grid_centre.items():
                 if name == key:
                     scan_params += f"{float(val):0.3f}\t"
@@ -494,7 +538,6 @@ class MicroDiffractometer(AbstractDiffractometer):
         if timeout:
             # min timeout is 20 min
             timeout = max(timeout, 20 * 60)
-
         self.wait_status_ready(timeout)
 
     def get_pixels_per_mm(self) -> tuple[int, int]:
@@ -517,4 +560,8 @@ class MicroDiffractometer(AbstractDiffractometer):
     def run_custom_script(self, script_cmd: str, timeout: float | None = None):
         """Run custom script."""
         self.run_script(script_cmd)
-        self.wait_status_ready(timeout)
+        if timeout != 0:
+            # Wait for script to start before checking status,
+            # can perhaps be improved to wait for ready-busy-ready ?
+            time.sleep(0.4)
+            self.wait_status_ready(timeout)

@@ -27,7 +27,7 @@ class ESRFLIMS(AbstractLims):
         self.active_lims = self.drac.get_lims_name()[0]
 
     def get_lims_name(self) -> List[Lims]:
-        return self.drac.get_lims_name() + self.ispyb.get_lims_name()
+        return self.drac.get_lims_name()
 
     def get_session_id(self) -> str:
         logger.debug("Setting up drac session_id=%s" % (self.drac.get_session_id()))
@@ -45,14 +45,14 @@ class ESRFLIMS(AbstractLims):
 
     def login(self, user_name, token, is_local_host=False) -> LimsSessionManager:
         self.is_local_host = is_local_host
-        session_manager, lims_username, sessions = self.drac.login(
+        session_manager, icat_session, sessions = self.drac.login(
             user_name, token, self.session_manager
         )
         logger.debug("%s sessions found. user=%s" % (len(sessions), user_name))
 
         self.session_manager = self.drac.session_manager
 
-        self.add_user_and_shared_sessions(lims_username, sessions)
+        self.add_user_and_shared_sessions(icat_session, sessions)
 
         # In case there is a single available session then it is selected automatically
         if self.is_single_session_available():
@@ -71,7 +71,7 @@ class ESRFLIMS(AbstractLims):
             self.ispyb.get_session_manager_by_code_number(
                 session_manager.active_session.code,
                 session_manager.active_session.number,
-                self.is_local_host,
+                True,  # noqa: FBT003
             )
         return self.session_manager
 
@@ -172,6 +172,9 @@ class ESRFLIMS(AbstractLims):
     def is_session_already_active(self, session_id: str) -> bool:
         return self.drac.is_session_already_active(session_id)
 
+    def set_active_user(self, username: str):
+        self.drac.set_active_user(username)
+
     def set_active_session_by_id(self, session_id: str) -> Session:
         logger.debug("set_active_session_by_id. session_id=%s", str(session_id))
 
@@ -194,7 +197,7 @@ class ESRFLIMS(AbstractLims):
             self.ispyb.get_session_manager_by_code_number(
                 self.drac.session_manager.active_session.code,
                 self.drac.session_manager.active_session.number,
-                self.is_local_host,
+                True,  # noqa: FBT003
             )
 
             if (
