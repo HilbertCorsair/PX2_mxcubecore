@@ -704,15 +704,11 @@ class HardwareObjectMixin(CommandContainer):
 
         For ConfiguredObjects called after loading contained objects.
         """
-        exps = self.get_property("exports")
-        if isinstance(exps, str):
-            self._exports_config_list.extend(
-                ast.literal_eval(exps, "[]").strip())
-        elif isinstance(exps, list):
-            self._exports_config_list.extend(exps)
-        elif exps : 
-            self._exports_config_list.extend([exp])
-           
+        # YAML gives a list, XML the string form of one
+        exports = self.get_property("exports", [])
+        if isinstance(exports, str):
+            exports = ast.literal_eval(exports.strip() or "[]")
+        self._exports_config_list.extend(exports)
 
         self._exports = dict.fromkeys(self._exports_config_list, {})
 

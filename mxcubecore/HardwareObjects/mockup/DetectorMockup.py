@@ -1,6 +1,9 @@
 import time
+from ast import literal_eval
+
 from mxcubecore.BaseHardwareObjects import HardwareObjectState
 from mxcubecore.HardwareObjects.abstract.AbstractDetector import AbstractDetector
+
 
 class DetectorMockup(AbstractDetector):
     """
@@ -27,10 +30,16 @@ class DetectorMockup(AbstractDetector):
         self._temperature = 25
         self._humidity = 60
         self._actual_frame_rate = 50
-        self._roi_modes_list = self.get_property("roi_mode_list")
-        #self._roi_mode = 0
-        self._exposure_time_limits = self.get_property("exposure_time_limits", "[0.02, 60000]")
-       
+        # Accept YAML lists as well as their string form
+        self._roi_modes_list = self.get_property("roi_mode_list", ["0", "C2", "C16"])
+        if isinstance(self._roi_modes_list, str):
+            self._roi_modes_list = literal_eval(self._roi_modes_list)
+        self._roi_mode = 0
+        self._exposure_time_limits = self.get_property(
+            "exposure_time_limits", [0.02, 60000]
+        )
+        if isinstance(self._exposure_time_limits, str):
+            self._exposure_time_limits = literal_eval(self._exposure_time_limits)
 
         self.update_state(self.STATES.READY)
         self.distance_motor_hwobj = self.get_object_by_role("detector_distance")
