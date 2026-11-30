@@ -211,8 +211,12 @@ class QueueBuilder:
 
         self._set_processing_params(model.processing_parameters, params)
 
-        ftype = HWR.beamline.detector.get_property("file_suffix")
-        ftype = ftype if ftype else ".?"
+        # Detector configs differ on the key: "file_suffix" (upstream) or
+        # "fileSuffix" (PX2, also what the collect object reads)
+        ftype = HWR.beamline.detector.get_property(
+            "file_suffix"
+        ) or HWR.beamline.detector.get_property("fileSuffix")
+        ftype = ftype.strip().lstrip(".") if ftype else "?"
 
         acq.path_template.set_from_dict(params)
         # certain attributes have to be updated explicitly,
@@ -698,6 +702,8 @@ class QueueBuilder:
         refdc_model = self._create_dc()
         refdc_model.acquisitions[0].path_template.reference_image_prefix = "ref"
         refdc_model.set_name("refdc")
+        # The reference collection runs the wedges (reference_images), not a sweep
+        refdc_model.experiment_type = qme.EXPERIMENT_TYPE.EDNA_REF
         char_params = qmo.CharacterisationParameters().set_from_dict(params)
 
         char_model = qmo.Characterisation(refdc_model, char_params)
@@ -758,8 +764,12 @@ class QueueBuilder:
 
         self._set_processing_params(model.processing_parameters, params)
 
-        ftype = HWR.beamline.detector.get_property("file_suffix")
-        ftype = ftype if ftype else ".?"
+        # Detector configs differ on the key: "file_suffix" (upstream) or
+        # "fileSuffix" (PX2, also what the collect object reads)
+        ftype = HWR.beamline.detector.get_property(
+            "file_suffix"
+        ) or HWR.beamline.detector.get_property("fileSuffix")
+        ftype = ftype.strip().lstrip(".") if ftype else "?"
 
         acq.path_template.set_from_dict(params)
         # certain attributes have to be updated explicitly,
