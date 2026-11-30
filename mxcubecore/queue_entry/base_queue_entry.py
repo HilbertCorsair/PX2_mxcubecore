@@ -489,8 +489,12 @@ class TaskGroupQueueEntry(BaseQueueEntry):
                 loc = sample_model.lims_container_location
 
                 if isinstance(loc, str):
-                    cell, puck = list(map(int, ["2", "2"]))
-                    loc = (cell - 1) * 3 + puck
+                    # "cell:puck" or a plain number
+                    if ":" in loc:
+                        cell, puck = map(int, loc.split(":")[:2])
+                        loc = (cell - 1) * 3 + puck
+                    else:
+                        loc = int(loc)
 
                 group_data["actualContainerSlotInSC"] = loc
             if sample_model.lims_sample_location != -1:

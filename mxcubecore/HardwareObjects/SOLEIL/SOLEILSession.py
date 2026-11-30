@@ -1,5 +1,7 @@
+import importlib
 import logging
 import os
+import sys
 import time
 
 import Session
@@ -29,20 +31,33 @@ class SOLEILSession(Session.Session):
     def authenticate(self, login_id, password):
         """Validate user credentials against LDAP.
 
+        With the ``proposal_db_path`` property set, the proposal must also be
+        enabled in the SOLEIL proposal database (Proposal_db_client there).
+
         Returns:
             (ok: bool, msg: str | None). When no LDAP HO is wired this returns
             (True, None) — sites that do not run LDAP rely on ISPyB for auth.
         """
         # NO_ISPYB dev bypass: accept any credentials without contacting LDAP so
-        # the UI can be developed while ISPyB/LDAP are unreachable (see PX1ISPyBLims).
+        # the UI can be developed while ISPyB/LDAP are unreachable (see
+        # SOLEILISPyBLims).
         if os.environ.get("NO_ISPYB"):
             logging.getLogger("HWR").warning(
                 "NO_ISPYB set: skipping LDAP authentication for %s" % login_id
             )
             return True, None
-        if self.ldap_ho is None:
-            return True, None
-        return self.ldap_ho.login(login_id, password)
+        if self.ldap_ho is not None:
+            ok, msg = self.ldap_ho.login(login_id, password)
+            if not ok:
+                return ok, msg
+        proposal_db_path = self.get_property("proposal_db_path")
+        if proposal_db_path:
+            if proposal_db_path not in sys.path:
+                sys.path.append(proposal_db_path)
+            proposal_db = importlib.import_module("Proposal_db_client")
+            if not proposal_db.is_proposal_enabled(login_id):
+                return False, "Proposal %s is not enabled" % login_id
+        return True, None
 
     def path_to_ispyb(self, path):
         ispyb_base = self["file_info"].get_property("ispyb_base_directory") % {
