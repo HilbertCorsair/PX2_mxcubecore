@@ -113,6 +113,11 @@ class QueueSerializer:
             if isinstance(n, qmo.Sample):
                 result.append(self._build_sample_node(n))
 
+            # Checked before DataCollection, as tasks defined by a pydantic
+            # DATA_MODEL (for instance SSX) often subclass DataCollection
+            elif isinstance(n, qmo.TaskNode) and getattr(n, "task_data", None):
+                result.append(self._handle_task_node(sample_node, n))
+
             elif isinstance(n, qmo.Characterisation):
                 result.append(self._handle_char_node(sample_node, n))
 
@@ -135,9 +140,6 @@ class QueueSerializer:
                 n, "interleave_num_images", 0
             ):
                 result.append(self._handle_interleaved_node(sample_node, n))
-
-            elif isinstance(n, qmo.TaskNode) and getattr(n, "task_data", None):
-                result.append(self._handle_task_node(sample_node, n))
 
             else:
                 result.extend(self._queue_to_dict_rec(n))
@@ -174,6 +176,10 @@ class QueueSerializer:
             return True, UNCOLLECTED
 
         node, entry = HWR.beamline.queue_manager.get_entry(node_id)
+
+        if node is None or entry is None:
+            # The node is not in the queue
+            return False, UNCOLLECTED
 
         enabled = node.is_enabled()
         curr_entry = HWR.beamline.queue_manager.get_current_entry()
@@ -423,11 +429,14 @@ class QueueSerializer:
         }
         pt = node.acquisitions[0].path_template
         parameters["path"] = pt.directory
+        # As collected (the prefix may come from a template)
+        parameters["prefix"] = pt.get_prefix()
+        parameters["run_number"] = pt.run_number
         parameters["subdir"] = os.path.join(
             *parameters["path"].split(HWR.beamline.session.raw_data_folder_name)[1:]
         ).lstrip("/")
         parameters["fileName"] = pt.get_image_file_name().replace(
-            "%" + ("%sd" % str(pt.precision)), int(pt.precision) * "#"
+            "%" + ("0%sd" % str(pt.precision)), int(pt.precision) * "#"
         )
         parameters["fullPath"] = os.path.join(
             parameters["path"], parameters["fileName"]
@@ -456,6 +465,11 @@ class QueueSerializer:
             for col in collections:
                 t = self._handle_dc_node(sample_node, col)
                 t.isDiffractionPlan = True
+                # The plan's collections stay referenced after the user
+                # deleted them from the queue but its not in the queue, set
+                # queueID to -1
+                if HWR.beamline.queue_model.get_node(col._node_id) is not col:
+                    t.queueID = -1
                 tasks.append(t)
             return tasks[-1].queueID if tasks else -1, tasks
         return -1, []
